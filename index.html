@@ -476,7 +476,7 @@ footer { text-align: center; font-size: 12px; color: var(--text-3); padding: 16p
 .bottom-nav-item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; border: none; color: var(--text-3); font-size: 11px; font-weight: 500; padding: 4px 0; cursor: pointer; transition: transform .15s ease, color .15s ease; }
 .bottom-nav-item.active { color: var(--primary); font-weight: 600; }
 .bottom-nav-item:active { transform: scale(.92); }
-.nav-post-pill { background: var(--primary); color: #fff; border: none; border-radius: 999px; padding: 9px 22px; font-size: 14px; font-weight: 600; letter-spacing: 0.5px; box-shadow: 0 4px 12px rgba(5, 150, 105, 0.25); cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
+.nav-post-pill { background: var(--primary); color: #fff; border: none; border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 600; letter-spacing: 0.5px; box-shadow: 0 2px 8px rgba(5, 150, 105, 0.2); cursor: pointer; transition: transform .15s ease, background-color .15s ease; }
 .nav-post-pill:active { transform: scale(.94); background: var(--primary-dark); }
 .sheet-overlay { position: fixed; inset: 0; z-index: 1000; background: rgba(17, 24, 39, 0.4); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); opacity: 0; pointer-events: none; transition: opacity .22s ease; }
 .sheet-overlay.open { opacity: 1; pointer-events: auto; }
@@ -486,6 +486,18 @@ footer { text-align: center; font-size: 12px; color: var(--text-3); padding: 16p
 .sheet-item { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 14px 4px; font-size: 15px; font-weight: 600; color: var(--text); cursor: pointer; transition: transform .15s ease; }
 .sheet-item:last-child { border-bottom: 0; }
 .sheet-item:active { transform: scale(.98); }
+/* 发帖选板块抽屉：标题行 + 右上角关闭 + 板块行 */
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.sheet-title { font-size: 16px; font-weight: 700; color: var(--text); }
+.sheet-close { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--muted); color: var(--text-2); font-size: 17px; line-height: 1; cursor: pointer; transition: transform .15s ease; }
+.sheet-close:active { transform: scale(.92); }
+.pick-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); padding: 13px 4px; cursor: pointer; font-family: inherit; transition: transform .15s ease; }
+.pick-row:last-child { border-bottom: 0; }
+.pick-row:active { transform: scale(.98); }
+.pick-row .icon { flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--muted); display: flex; align-items: center; justify-content: center; }
+.pick-row .icon svg { width: 18px; height: 18px; }
+.pick-name { display: block; font-size: 15px; font-weight: 600; color: var(--text); }
+.pick-desc { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -779,6 +791,17 @@ footer { text-align: center; font-size: 12px; color: var(--text-3); padding: 16p
   <button class="sheet-item" id="sheetAdmin" type="button">管理后台</button>
   <button class="sheet-item" id="sheetFeedback" type="button">反馈通道</button>
   <button class="sheet-item" id="sheetRules" type="button">规则声明</button>
+</div>
+
+<!-- 发帖选板块：底部抽屉（首页/我的帖子等页点 ＋ 发帖时弹出） -->
+<div class="sheet-overlay" id="pickOverlay"></div>
+<div class="sheet-panel" id="pickSheet">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <span class="sheet-title">选择板块</span>
+    <button class="sheet-close" id="pickClose" type="button" aria-label="关闭">✕</button>
+  </div>
+  <div id="pickList"></div>
 </div>
 
 <div id="adminPrompt" class="mini-prompt" style="display:none">
@@ -1195,6 +1218,7 @@ function renderMixFilterCounts() {
 
 /* ---------- state ---------- */
 var currentSection = null;
+var currentView = "home";
 var adminToken = null;
 var feedPosts = [];
 var likeCount = {};
@@ -1238,6 +1262,7 @@ function profAvatar(deviceId, fallback) {
 
 /* ---------- views ---------- */
 function showView(v) {
+  currentView = v;
   document.getElementById("viewHome").style.display = v === "home" ? "block" : "none";
   document.getElementById("viewSection").style.display = v === "section" ? "block" : "none";
   document.getElementById("viewAdmin").style.display = v === "admin" ? "block" : "none";
@@ -1248,6 +1273,9 @@ function showView(v) {
   /* 悬浮发帖按钮只在板块页显示 */
   var fab = document.getElementById("fabPost");
   if (fab) fab.style.display = v === "section" ? "flex" : "none";
+  /* 底部导航的 ＋ 发帖在板块页隐藏（右下角已有悬浮按钮），其他页显示 */
+  var navPostEl = document.getElementById("navPost");
+  if (navPostEl) navPostEl.style.display = v === "section" ? "none" : "";
   /* 底部导航高亮：首页 / 我的帖子 / 我的 */
   var _navMap = { home: "navHome", mine: "navMine", profile: "navProfile" };
   ["navHome", "navMine", "navProfile"].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.toggle("active", _navMap[v] === id); });
@@ -1985,12 +2013,39 @@ function closeMoreSheet() {
   document.getElementById("moreOverlay").classList.remove("open");
   document.getElementById("moreSheet").classList.remove("open");
 }
+/* ---------- 发帖选板块抽屉 ---------- */
+function buildPickList() {
+  var box = document.getElementById("pickList");
+  if (!box) return;
+  box.innerHTML = UI_SECTIONS.map(function (s) {
+    return '<button class="pick-row" type="button" data-slug="' + s.slug + '"><span class="icon" style="color:' + s.color + '">' + ICONS[s.icon] + '</span><span style="flex:1;min-width:0"><span class="pick-name">' + s.name + '</span><span class="pick-desc">' + s.desc + '</span></span><span style="color:var(--text-3);font-size:16px">›</span></button>';
+  }).join("");
+}
+function openPickSheet() {
+  buildPickList();
+  document.getElementById("pickOverlay").classList.add("open");
+  document.getElementById("pickSheet").classList.add("open");
+}
+function closePickSheet() {
+  document.getElementById("pickOverlay").classList.remove("open");
+  document.getElementById("pickSheet").classList.remove("open");
+}
 document.getElementById("navHome").onclick = goHome;
 document.getElementById("navMine").onclick = function () { showMine(); };
-document.getElementById("navPost").onclick = function () { if (currentSection) openCompose(currentSection); else toast("先打开一个板块，再发帖"); };
+document.getElementById("navPost").onclick = function () { if (currentView === "section" && currentSection) openCompose(currentSection); else openPickSheet(); };
 document.getElementById("navProfile").onclick = function () { openProfile(deviceId); };
 document.getElementById("navMore").onclick = openMoreSheet;
 document.getElementById("moreOverlay").onclick = closeMoreSheet;
+document.getElementById("pickOverlay").onclick = closePickSheet;
+document.getElementById("pickClose").onclick = closePickSheet;
+document.getElementById("pickList").onclick = function (e) {
+  var t = e.target || null;
+  var btn = t && t.closest ? t.closest(".pick-row") : null;
+  if (!btn) return;
+  var slug = btn.getAttribute("data-slug");
+  closePickSheet();
+  if (slug) openCompose(slug);
+};
 document.getElementById("sheetAdmin").onclick = function () { closeMoreSheet(); document.getElementById("adminLink").click(); };
 document.getElementById("sheetFeedback").onclick = function () { closeMoreSheet(); document.getElementById("fbLink").click(); };
 document.getElementById("sheetRules").onclick = function () { closeMoreSheet(); document.getElementById("disclaimerLink").click(); };
