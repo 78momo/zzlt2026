@@ -696,7 +696,7 @@ footer { text-align: center; font-size: 12px; color: var(--text-3); padding: 16p
     <button id="mineExport" type="button">导出我的帖子（.txt）</button>
     <button id="mineRefresh" type="button">刷新</button>
   </div>
-  <p style="font-size:13px;color:#6B7280;line-height:1.7;margin-bottom:12px">只显示这台设备上发过的帖子。换手机或清缓存前，请先去<a href="javascript:void(0)" id="mineProfileLink" style="color:var(--primary);font-weight:700">个人主页</a>记下身份恢复码，凭恢复码可以找回。点进去可以编辑或删除。</p>
+  <p style="font-size:13px;color:#6B7280;line-height:1.7;margin-bottom:12px">这里显示这个身份发过的帖子。换手机或清缓存后，去<a href="javascript:void(0)" id="mineProfileLink" style="color:var(--primary);font-weight:700">个人主页</a>用身份恢复码恢复身份，帖子就会回来。点进去可以编辑或删除。</p>
   <div id="mineFeed"><div class="skel-card"><div class="skel" style="width:42%;height:16px"></div><div class="skel" style="width:92%;height:14px"></div><div class="skel" style="width:68%;height:14px"></div><div class="skel" style="width:34%;height:26px;border-radius:999px;margin-bottom:0"></div></div><div class="skel-card"><div class="skel" style="width:42%;height:16px"></div><div class="skel" style="width:92%;height:14px"></div><div class="skel" style="width:68%;height:14px"></div><div class="skel" style="width:34%;height:26px;border-radius:999px;margin-bottom:0"></div></div></div>
 </section>
 
@@ -958,7 +958,11 @@ document.getElementById("recoveryHintCopy").onclick = function () {
 
 function myPosts() { try { return JSON.parse(lsGet("cb_my_posts") || "[]"); } catch (e) { return []; } }
 function addMyPost(id) { var a = myPosts(); if (a.indexOf(id) < 0) a.push(id); lsSet("cb_my_posts", JSON.stringify(a)); }
-function isMyPost(id) { return myPosts().indexOf(id) >= 0; }
+function isMyPost(p) {
+  if (typeof p === "string") return myPosts().indexOf(p) >= 0;
+  if (!p) return false;
+  return (p.device_id && p.device_id === deviceId) || myPosts().indexOf(p.id) >= 0;
+}
 
 /* ---------- API helpers (plain fetch, exact contract endpoints) ---------- */
 function authHeaders() { return { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY }; }
@@ -1424,14 +1428,27 @@ function myPostIds() {
   try { return JSON.parse(lsGet("cb_my_posts") || "[]"); } catch (e) { return []; }
 }
 function showMine() { showView("mine"); loadMine(); }
+/* 我的帖子：按身份（device_id）从服务端取 + 本地记录的帖子合并，去重后按时间倒序；恢复身份后也能找回 */
+async function fetchMyPosts() {
+  var byId = {};
+  var ids = myPostIds();
+  var cols = "id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at";
+  var q1 = apiGet("/rest/v1/posts?select=" + cols + "&device_id=eq." + encodeURIComponent(deviceId) + "&order=created_at.desc&limit=100");
+  var q2 = ids.length ? apiGet("/rest/v1/posts?select=" + cols + "&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&order=created_at.desc") : Promise.resolve([]);
+  var results = await Promise.all([q1, q2]);
+  results.forEach(function (rows) {
+    (rows || []).forEach(function (p) { byId[p.id] = p; });
+  });
+  var posts = Object.keys(byId).map(function (k) { return byId[k]; });
+  posts.sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+  return posts;
+}
 async function loadMine() {
   var box = document.getElementById("mineFeed");
-  var ids = myPostIds();
-  if (!ids.length) { box.innerHTML = '<div class="empty">你还没有发过帖子（这台设备上发的才会出现在这里）</div>'; return; }
   box.innerHTML = skelFeedHtml();
   try {
-    var posts = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&order=created_at.desc");
-    if (!posts || !posts.length) { box.innerHTML = '<div class="empty">这些帖子可能已被清理（每月 1 号会清库）</div>'; return; }
+    var posts = await fetchMyPosts();
+    if (!posts || !posts.length) { box.innerHTML = '<div class="empty">这个身份还没有发过帖子</div>'; return; }
     var dids = [];
     posts.forEach(function (p) { if (!p.is_anonymous && p.device_id && dids.indexOf(p.device_id) < 0) dids.push(p.device_id); });
     await fetchProfiles(dids);
@@ -1445,13 +1462,11 @@ async function loadMine() {
 }
 /* 导出我的帖子：下载一个 .txt，方便每月 1 号清库前保存 */
 async function exportMyPosts() {
-  var ids = myPostIds();
-  if (!ids.length) { toast("暂无可导出的帖子"); return; }
   var btn = document.getElementById("mineExport");
   if (btn) { btn.disabled = true; btn.textContent = "导出中…"; }
   try {
-    var posts = await apiGet("/rest/v1/posts?select=id,section,title,content,created_at&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&order=created_at.desc");
-    if (!posts || !posts.length) { toast("暂无可导出的帖子"); return; }
+    var posts = await fetchMyPosts();
+    if (!posts || !posts.length) { if (btn) { btn.disabled = false; btn.textContent = "导出我的帖子（.txt）"; } toast("暂无可导出的帖子"); return; }
     var lines = [];
     lines.push("中州校园论坛 · 我的帖子");
     lines.push("导出时间：" + new Date().toLocaleString());
@@ -2118,6 +2133,7 @@ document.getElementById("recoveryRestoreBtn").onclick = async function () {
     var did = await apiPost("/rest/v1/rpc/restore_by_code", { p_code: code });
     if (did && typeof did === "string" && did.indexOf("d_") === 0) {
       lsSet("cb_device_id", did);
+      window.location.hash = "#/u/" + did; /* 刷新后落在恢复后的身份主页，而不是新身份的空主页 */
       toast("身份已恢复，正在刷新");
       setTimeout(function () { window.location.reload(); }, 800);
     } else {
@@ -2468,8 +2484,8 @@ function postHtml(p, s, i, full) {
   var liked = likedByMe[p.id];
   var isContest = p.section === "contest";
   var likeLabel = isContest ? (liked ? "已投票" : "投票") : (liked ? "已点赞" : "点赞");
-  var del = isMyPost(p.id) ? '<button class="del" data-id="' + p.id + '" type="button">删除</button>' : "";
-  var edit = isMyPost(p.id) ? '<button class="edit" data-id="' + p.id + '" type="button">编辑</button>' : "";
+  var del = isMyPost(p) ? '<button class="del" data-id="' + p.id + '" type="button">删除</button>' : "";
+  var edit = isMyPost(p) ? '<button class="edit" data-id="' + p.id + '" type="button">编辑</button>' : "";
   var share = full ? '<button class="share" data-id="' + p.id + '" type="button">分享</button>' : ""; /* 详情页才有：一键复制分享 */
   var resolveBtn = "";
   if (p.device_id === deviceId && (p.section === "lostfound" || p.section === "study")) {
