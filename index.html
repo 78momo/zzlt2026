@@ -2079,6 +2079,107 @@ body.real-name-mode .v26-seg-thumb {
   animation: skelShimmer 1.45s ease-in-out infinite !important;
 }
 
+/* ==========================================================================
+   v2.7 板块专属“一笔画循环描边”加载动画（前面勾、后面消失、无限转圈）
+   ========================================================================== */
+.v27-loader-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 64px 20px 72px;
+  gap: 16px;
+  animation: v26CardIn 0.28s var(--ios-spring) both;
+}
+.v27-loader-ring {
+  width: 84px;
+  height: 84px;
+  border-radius: 26px;
+  background: var(--ld-bg, var(--primary-soft));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 8px 24px rgba(15, 23, 42, 0.05);
+}
+:root[data-theme="dark"] .v27-loader-ring {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 10px 28px rgba(0, 0, 0, 0.28);
+}
+.v27-loader-svg {
+  width: 48px;
+  height: 48px;
+  overflow: visible;
+}
+.v27-track * {
+  stroke: var(--ld-color, var(--primary));
+  stroke-width: 1.85;
+  opacity: 0.16;
+}
+.v27-glow * {
+  stroke: var(--ld-color, var(--primary));
+  stroke-width: 3.6;
+  opacity: 0.26;
+  filter: blur(2.2px);
+}
+.v27-stroke * {
+  stroke: var(--ld-color, var(--primary));
+  stroke-width: 2.25;
+}
+
+/* 核心描边追逐动画：头部往前勾勒拉长，尾部紧随擦除追上，-100 无缝循环 */
+@keyframes v27TraceLoop {
+  0% {
+    stroke-dasharray: 10 90;
+    stroke-dashoffset: 0;
+  }
+  45% {
+    stroke-dasharray: 46 54;
+    stroke-dashoffset: -28;
+  }
+  100% {
+    stroke-dasharray: 10 90;
+    stroke-dashoffset: -100;
+  }
+}
+@keyframes v27TraceSub {
+  0% {
+    stroke-dasharray: 18 82;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 56 44;
+    stroke-dashoffset: -36;
+  }
+  100% {
+    stroke-dasharray: 18 82;
+    stroke-dashoffset: -100;
+  }
+}
+.v27-trace-main {
+  stroke-dasharray: 10 90;
+  stroke-dashoffset: 0;
+  animation: v27TraceLoop 1.55s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: stroke-dashoffset, stroke-dasharray;
+}
+.v27-trace-sub {
+  stroke-dasharray: 18 82;
+  stroke-dashoffset: 0;
+  animation: v27TraceSub 1.55s cubic-bezier(0.45, 0.05, 0.55, 0.95) -0.35s infinite;
+  will-change: stroke-dashoffset, stroke-dasharray;
+}
+.v27-loader-txt {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.02em;
+}
+@media (prefers-reduced-motion: reduce) {
+  .v27-trace-main, .v27-trace-sub {
+    animation: none !important;
+    stroke-dasharray: 100 0;
+    stroke-dashoffset: 0;
+  }
+}
+
 </style>
 </head>
 <body>
@@ -2349,7 +2450,7 @@ body.real-name-mode .v26-seg-thumb {
 </main>
 
 <footer>
-  <div class="foot-ver" id="footVer">中州校园论坛 · v2.6 · 本校同学自发维护</div>
+  <div class="foot-ver" id="footVer">中州校园论坛 · v2.7 · 本校同学自发维护</div>
 </footer>
 
 <!-- 底部毛玻璃导航栏 -->
@@ -2449,7 +2550,7 @@ function cacheSet(key, data) {
   } catch (e) { /* 存不下（比如空间满了）就跳过，不影响正常使用 */ }
 }
 /* ---------- v1.6: 版本升级自动清理旧缓存并提示刷新 ---------- */
-var APP_VERSION = "2.6";
+var APP_VERSION = "2.7";
 (function checkAppVersion() {
   try {
     var saved = lsGet("cb_version");
@@ -2461,7 +2562,7 @@ var APP_VERSION = "2.6";
       }
       keys.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
       lsSet("cb_version", APP_VERSION);
-      toast("论坛已更新到 v2.6，正在刷新页面…");
+      toast("论坛已更新到 v2.7，正在刷新页面…");
       setTimeout(function () { location.reload(); }, 1200);
     } else if (!saved) {
       lsSet("cb_version", APP_VERSION);
@@ -3964,12 +4065,84 @@ async function loadHome() {
 
 /* ---------- section view (v1.1: hash 路由) ---------- */
 
-function skelFeedHtml() {
-  var h = "";
-  for (var i = 0; i < 3; i++) {
-    h += '<div class="skel-card"><div class="skel" style="width:42%;height:16px"></div><div class="skel" style="width:92%;height:14px"></div><div class="skel" style="width:68%;height:14px"></div><div class="skel" style="width:34%;height:26px;border-radius:999px;margin-bottom:0"></div></div>';
+/* 各板块专属“一笔画循环描边”加载动画（前面勾勒、尾巴紧随消失、无缝转圈） */
+var LOADER_SHAPES = {
+  confession: {
+    label: "心愿墙",
+    color: "#DB2777",
+    bg: "rgba(219,39,119,0.10)",
+    paths: ['<path d="M12 21.23l-7.78-7.78a5.5 5.5 0 0 1 7.78-7.78L12 5.67l1.06-1.06a5.5 5.5 0 0 1 7.78 7.78z" pathLength="100"/>']
+  },
+  contest: {
+    label: "风采自荐",
+    color: "#D97706",
+    bg: "rgba(217,119,6,0.10)",
+    paths: ['<path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26Z" pathLength="100"/>']
+  },
+  realname: {
+    label: "实名墙",
+    color: "#2563EB",
+    bg: "rgba(37,99,235,0.10)",
+    paths: [
+      '<circle cx="12" cy="7.5" r="4" pathLength="100"/>',
+      '<path d="M4.5 20.5v-1.8a4.2 4.2 0 0 1 4.2-4.2h6.6a4.2 4.2 0 0 1 4.2 4.2v1.8" pathLength="100"/>'
+    ]
+  },
+  mix: {
+    label: "综合交流",
+    color: "#059669",
+    bg: "rgba(5,150,105,0.10)",
+    paths: ['<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" pathLength="100"/>']
+  },
+  lostfound: {
+    label: "失物寻回",
+    color: "#0284C7",
+    bg: "rgba(2,132,199,0.10)",
+    paths: [
+      '<circle cx="10.8" cy="10.8" r="7.2" pathLength="100"/>',
+      '<path d="M21 21l-4.8-4.8" pathLength="100"/>'
+    ]
+  },
+  proposal: {
+    label: "校园提案",
+    color: "#7C3AED",
+    bg: "rgba(124,58,237,0.10)",
+    paths: [
+      '<path d="M12 2.5a6.8 6.8 0 0 0-3.8 12.4V17h7.6v-2.1A6.8 6.8 0 0 0 12 2.5z" pathLength="100"/>',
+      '<path d="M9.2 19.6h5.6" pathLength="100"/>',
+      '<path d="M10.4 22h3.2" pathLength="100"/>'
+    ]
+  },
+  _default: {
+    label: "内容",
+    color: "#059669",
+    bg: "rgba(5,150,105,0.10)",
+    paths: ['<circle cx="12" cy="12" r="8.5" pathLength="100"/>']
   }
-  return h;
+};
+LOADER_SHAPES.treehole = LOADER_SHAPES.mix;
+LOADER_SHAPES.chat = LOADER_SHAPES.mix;
+LOADER_SHAPES.study = LOADER_SHAPES.mix;
+
+function skelFeedHtml(slug) {
+  var cfg = LOADER_SHAPES[slug] || LOADER_SHAPES._default;
+  var trackSvg = cfg.paths.join("");
+  var traceSvg = cfg.paths.map(function (p, idx) {
+    var cls = idx === 0 ? "v27-trace-main" : "v27-trace-sub";
+    return p.replace("/>", ' class="' + cls + '"/>');
+  }).join("");
+  return (
+    '<div class="v27-loader-stage" style="--ld-color:' + cfg.color + ';--ld-bg:' + cfg.bg + '">' +
+      '<div class="v27-loader-ring">' +
+        '<svg class="v27-loader-svg" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<g class="v27-track">' + trackSvg + '</g>' +
+          '<g class="v27-glow">' + traceSvg + '</g>' +
+          '<g class="v27-stroke">' + traceSvg + '</g>' +
+        '</svg>' +
+      '</div>' +
+      '<div class="v27-loader-txt">正在加载' + esc(cfg.label) + '…</div>' +
+    '</div>'
+  );
 }
 /* 管理后台举报列表的骨架屏：2 行占位 */
 function skelAdminHtml() {
@@ -4043,8 +4216,9 @@ async function loadFeed(slug, append) {
   var feed = document.getElementById("feed");
   var moreBtn = document.getElementById("loadMoreBtn");
   var hasCache = false;
+  var _loadStartTs = Date.now();
   if (!append) {
-    feed.innerHTML = skelFeedHtml();
+    feed.innerHTML = skelFeedHtml(slug);
     if (moreBtn) moreBtn.style.display = "none";
     commentLoaded = {};
     feedShown = FEED_PAGE; feedOffset = 0; feedHasMore = false; feedAllLoaded = false;
@@ -4114,6 +4288,10 @@ async function loadFeed(slug, append) {
     }
     var fresh = { posts: posts || [], likes: likes, cmtRows: cmtRows, cmtLikes: cmtLikes, pollOpts: pollOpts, pollVotes: pollVotes };
     await applyFeedData(fresh);
+    if (!hasCache) {
+      var _elapsed = Date.now() - _loadStartTs;
+      if (_elapsed < 520) await new Promise(function (r) { setTimeout(r, 520 - _elapsed); });
+    }
     /* 存到本地，下次打开直接显示 */
     cacheSet(feedCacheKey(slug), fresh);
     renderFeed(slug);
