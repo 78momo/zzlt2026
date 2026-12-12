@@ -2477,6 +2477,26 @@ try {
   if (!deviceId) { deviceId = "d_" + Math.random().toString(36).slice(2) + Date.now().toString(36); lsSet("cb_device_id", deviceId); }
 } catch (e) { deviceId = "d_" + Math.random().toString(36).slice(2) + Date.now().toString(36); }
 
+/* author_key：device_id 的加盐哈希（2026-12-12 隐私修复）。服务端不再公开 device_id，
+   前端只用 author_key 做“是不是我/楼主/匿名编号/主页关联”的比对；
+   原始 deviceId 只在写操作时提交给 RPC/发帖接口。 */
+var myAuthorKey = null;
+try { if (lsGet("cb_author_key_for") === deviceId) myAuthorKey = lsGet("cb_author_key"); } catch (e) {}
+var _authorKeyPromise = null;
+function ensureAuthorKey() {
+  if (myAuthorKey) return Promise.resolve(myAuthorKey);
+  if (_authorKeyPromise) return _authorKeyPromise;
+  _authorKeyPromise = apiPost("/rest/v1/rpc/my_author_key", { p_device_id: deviceId }).then(function (k) {
+    if (k && typeof k === "string") {
+      myAuthorKey = k;
+      try { lsSet("cb_author_key", k); lsSet("cb_author_key_for", deviceId); } catch (e) {}
+    }
+    _authorKeyPromise = null;
+    return myAuthorKey;
+  }).catch(function () { _authorKeyPromise = null; return null; });
+  return _authorKeyPromise;
+}
+
 /* 身份恢复码：首次访问生成 ZZ-XXXX-XXXX，存本地并同步到服务端（仅首次写入有效） */
 var recoveryCode = null;
 function genRecoveryCode() {
@@ -2537,7 +2557,7 @@ function addMyPost(id) { var a = myPosts(); if (a.indexOf(id) < 0) a.push(id); l
 function isMyPost(p) {
   if (typeof p === "string") return myPosts().indexOf(p) >= 0;
   if (!p) return false;
-  return (p.device_id && p.device_id === deviceId) || myPosts().indexOf(p.id) >= 0;
+  return (p.author_key && myAuthorKey && p.author_key === myAuthorKey) || myPosts().indexOf(p.id) >= 0;
 }
 
 /* ---------- API helpers (plain fetch, exact contract endpoints) ---------- */
@@ -2779,7 +2799,7 @@ function sectionBySlug(slug) {
 var mixFilter = "all";
 try { var _mf = lsGet("cb_mix_filter"); if (_mf === "treehole" || _mf === "chat" || _mf === "study" || _mf === "all") mixFilter = _mf; } catch (e) {}
 function mixFilterSlugs() { return mixFilter === "all" ? MIX_SLUGS : [mixFilter]; }
-function feedCacheKey(slug) { return "cb_feed_" + slug + (slug === "mix" ? "_" + mixFilter : ""); }
+function feedCacheKey(slug) { return "cb_feed2_" + slug + (slug === "mix" ? "_" + mixFilter : ""); }
 function setMixFilter(f, reload) {
   if (MIX_SLUGS.indexOf(f) < 0 && f !== "all") f = "all";
   mixFilter = f;
@@ -2830,19 +2850,19 @@ var likedByMe = {};
 
 /* ---------- 个人主页 ---------- */
 var AVATARS = ["🐱", "🐶", "🦊", "🐼", "🐰", "🐻", "⭐", "🌙", "☀️", "🌸", "🚀", "🎵"];
-var profileCache = {}; /* device_id -> {display_name, avatar, signature} */
+var profileCache = {}; /* author_key -> {display_name, avatar, signature} */
 var myProfile = null; /* 自己的主页 */
 var myProfileLoaded = false;
-async function fetchProfiles(deviceIds) {
+async function fetchProfiles(authorKeys) {
   var seen = {}, ids = [];
-  (deviceIds || []).forEach(function (d) {
+  (authorKeys || []).forEach(function (d) {
     if (d && !(d in profileCache) && !seen[d]) { seen[d] = true; ids.push(d); }
   });
   if (!ids.length) return;
   try {
-    var rows = await apiGet("/rest/v1/profiles?select=device_id,display_name,avatar,signature&device_id=in.(" + ids.map(encodeURIComponent).join(",") + ")");
+    var rows = await apiGet("/rest/v1/profiles?select=author_key,display_name,avatar,signature&author_key=in.(" + ids.map(encodeURIComponent).join(",") + ")");
     var found = {};
-    (rows || []).forEach(function (r) { profileCache[r.device_id] = r; found[r.device_id] = true; });
+    (rows || []).forEach(function (r) { profileCache[r.author_key] = r; found[r.author_key] = true; });
     ids.forEach(function (d) { if (!found[d]) profileCache[d] = null; });
   } catch (e) { /* 主页读不到不影响看帖 */ }
 }
@@ -2850,21 +2870,22 @@ async function loadMyProfile() {
   if (myProfileLoaded) return myProfile;
   myProfileLoaded = true;
   try {
-    var rows = await apiGet("/rest/v1/profiles?select=display_name,avatar,signature&device_id=eq." + encodeURIComponent(deviceId));
+    await ensureAuthorKey();
+    var rows = myAuthorKey ? await apiGet("/rest/v1/profiles?select=display_name,avatar,signature&author_key=eq." + encodeURIComponent(myAuthorKey)) : [];
     myProfile = (rows && rows[0]) || null;
-    if (myProfile) profileCache[deviceId] = myProfile;
+    if (myProfile && myAuthorKey) profileCache[myAuthorKey] = myProfile;
   } catch (e) { myProfile = null; }
   updateSubmitBtn(); /* 主页昵称加载好后，实名按钮文案跟着变 */
   return myProfile;
 }
 /* 实名帖/评论用的头像和名字：有主页就用主页的，没有就用发帖时填的名字 */
-function profName(deviceId, fallback) {
-  var p = profileCache[deviceId];
+function profName(authorKey, fallback) {
+  var p = profileCache[authorKey];
   if (p && p.display_name) return p.display_name;
   return fallback || "实名同学";
 }
-function profAvatar(deviceId, fallback) {
-  var p = profileCache[deviceId];
+function profAvatar(authorKey, fallback) {
+  var p = profileCache[authorKey];
   if (p && p.avatar) return p.avatar;
   return (fallback || "同").slice(0, 1);
 }
@@ -2900,17 +2921,18 @@ function showView(v) {
 }
 /* ---------- 个人主页 ---------- */
 var profSelAvatar = null;
-function openProfile(did) {
-  if (!did) return;
-  if ((window.location.hash || "") === "#/u/" + did) { _openProfile(did); return; }
-  window.location.hash = "#/u/" + did;
+function openProfile(akey) {
+  if (!akey) return;
+  if ((window.location.hash || "") === "#/u/" + akey) { _openProfile(akey); return; }
+  window.location.hash = "#/u/" + akey;
 }
-function _openProfile(did) {
+function _openProfile(akey) {
   showView("profile");
-  loadProfile(did);
+  loadProfile(akey);
 }
-async function loadProfile(did) {
-  var isMine = did === deviceId;
+async function loadProfile(akey) {
+  await ensureAuthorKey();
+  var isMine = !!myAuthorKey && akey === myAuthorKey;
   document.getElementById("profEditBtn").style.display = isMine ? "" : "none";
   document.getElementById("profEditCard").style.display = "none";
   /* 身份恢复码：只在自己的主页显示 */
@@ -2928,8 +2950,8 @@ async function loadProfile(did) {
   var feed = document.getElementById("profFeed");
   feed.innerHTML = skelFeedHtml();
   try {
-    await fetchProfiles([did]);
-    var p = profileCache[did];
+    await fetchProfiles([akey]);
+    var p = profileCache[akey];
     var name = (p && p.display_name) || (isMine ? "实名同学" : "实名同学");
     var av = (p && p.avatar) || "同";
     var sig = (p && p.signature) || "这个人还没有写签名";
@@ -2940,7 +2962,7 @@ async function loadProfile(did) {
     var pft = document.getElementById("profFeedTitle");
     if (pft) pft.textContent = isMine ? "我的实名帖子" : "他/她的帖子";
     /* 只显示实名帖子，匿名帖子不关联到主页 */
-    var posts = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at&device_id=eq." + encodeURIComponent(did) + "&is_anonymous=eq.false&order=created_at.desc&limit=50");
+    var posts = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,author_key,resolved,is_featured,created_at&author_key=eq." + encodeURIComponent(akey) + "&is_anonymous=eq.false&order=created_at.desc&limit=50");
     if (!posts || !posts.length) { feed.innerHTML = '<div class="empty">还没有实名发过帖子</div>'; return; }
     feed.innerHTML = posts.map(function (po, i) {
       var s = sectionBySlug(po.section) || { name: "论坛", slug: po.section };
@@ -2976,11 +2998,12 @@ async function saveProfile() {
   try {
     await apiPost("/rest/v1/rpc/upsert_profile", { p_device_id: deviceId, p_display_name: name || null, p_avatar: profSelAvatar, p_signature: sig || null });
     myProfile = { display_name: name || null, avatar: profSelAvatar, signature: sig || null };
-    profileCache[deviceId] = myProfile;
+    await ensureAuthorKey();
+    if (myAuthorKey) profileCache[myAuthorKey] = myProfile;
     toast("主页已保存");
     maybeShowRecoveryHint(); /* 首次保存主页后提醒保存恢复码 */
     document.getElementById("profEditCard").style.display = "none";
-    loadProfile(deviceId);
+    if (myAuthorKey) loadProfile(myAuthorKey);
   } catch (e) { toast("保存失败，请重试"); }
   btn.disabled = false; btn.textContent = "保存";
 }
@@ -3022,13 +3045,14 @@ async function doSearch() {
   box.style.display = "block"; home.style.display = "none";
   res.innerHTML = '<div class="empty">正在搜索……</div>';
   try {
+    await ensureAuthorKey();
     var safeQ = q.replace(/[,()"'*]/g, " ").replace(/\s+/g, " ").trim();
     if (!safeQ) { res.innerHTML = '<div class="empty">请输入有效的搜索关键词</div>'; return; }
     var kw = encodeURIComponent("%" + safeQ.replace(/%/g, "\\%").replace(/_/g, "\\_") + "%");
-    var posts = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at&or=(content.ilike." + kw + ",title.ilike." + kw + ")&order=created_at.desc&limit=50");
+    var posts = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,author_key,resolved,is_featured,created_at&or=(content.ilike." + kw + ",title.ilike." + kw + ")&order=created_at.desc&limit=50");
     if (!posts || !posts.length) { res.innerHTML = '<div class="empty">没有找到包含“' + esc(q) + '”的帖子，换个词试试</div>'; return; }
     var dids = [];
-    posts.forEach(function (p) { if (!p.is_anonymous && p.device_id && dids.indexOf(p.device_id) < 0) dids.push(p.device_id); });
+    posts.forEach(function (p) { if (!p.is_anonymous && p.author_key && dids.indexOf(p.author_key) < 0) dids.push(p.author_key); });
     await fetchProfiles(dids);
     res.innerHTML = posts.map(function (p, i) {
       var s = sectionBySlug(p.section) || { name: "论坛", slug: p.section };
@@ -3048,12 +3072,13 @@ function myPostIds() {
   try { return JSON.parse(lsGet("cb_my_posts") || "[]"); } catch (e) { return []; }
 }
 function showMine() { showView("mine"); loadMine(); }
-/* 我的帖子：按身份（device_id）从服务端取 + 本地记录的帖子合并，去重后按时间倒序；恢复身份后也能找回 */
+/* 我的帖子：按身份（author_key）从服务端取 + 本地记录的帖子合并，去重后按时间倒序；恢复身份后也能找回 */
 async function fetchMyPosts() {
   var byId = {};
   var ids = myPostIds();
-  var cols = "id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at";
-  var q1 = apiGet("/rest/v1/posts?select=" + cols + "&device_id=eq." + encodeURIComponent(deviceId) + "&order=created_at.desc&limit=100");
+  var cols = "id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,author_key,resolved,is_featured,created_at";
+  await ensureAuthorKey();
+  var q1 = myAuthorKey ? apiGet("/rest/v1/posts?select=" + cols + "&author_key=eq." + encodeURIComponent(myAuthorKey) + "&order=created_at.desc&limit=100") : Promise.resolve([]);
   var q2 = ids.length ? apiGet("/rest/v1/posts?select=" + cols + "&id=in.(" + ids.map(encodeURIComponent).join(",") + ")&order=created_at.desc") : Promise.resolve([]);
   var results = await Promise.all([q1, q2]);
   results.forEach(function (rows) {
@@ -3070,7 +3095,7 @@ async function loadMine() {
     var posts = await fetchMyPosts();
     if (!posts || !posts.length) { box.innerHTML = '<div class="empty">这个身份还没有发过帖子</div>'; return; }
     var dids = [];
-    posts.forEach(function (p) { if (!p.is_anonymous && p.device_id && dids.indexOf(p.device_id) < 0) dids.push(p.device_id); });
+    posts.forEach(function (p) { if (!p.is_anonymous && p.author_key && dids.indexOf(p.author_key) < 0) dids.push(p.author_key); });
     await fetchProfiles(dids);
     box.innerHTML = posts.map(function (p, i) {
       var s = sectionBySlug(p.section) || { name: "论坛", slug: p.section };
@@ -3238,21 +3263,22 @@ async function _openPost(id) {
   box.innerHTML = skelFeedHtml();
   showView("post");
   try {
-    var rows = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at&id=eq." + id + "&limit=1");
+    await ensureAuthorKey();
+    var rows = await apiGet("/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,author_key,resolved,is_featured,created_at&id=eq." + id + "&limit=1");
     var p = rows && rows[0];
     if (!p) { box.innerHTML = '<div class="empty">帖子不存在或已被删除</div>'; return; }
     detailPost = p;
     var s = sectionBySlug(p.section) || { name: "", icon: "heart" };
     /* 点赞数和评论数 */
     var likes = [];
-    try { likes = await apiGet("/rest/v1/post_likes?select=post_id,device_id&post_id=eq." + id); } catch (e) { likes = []; }
+    try { likes = await apiGet("/rest/v1/post_likes?select=post_id,author_key&post_id=eq." + id); } catch (e) { likes = []; }
     likeCount = {}; likedByMe = {};
     (likes || []).forEach(function (l) {
       likeCount[l.post_id] = (likeCount[l.post_id] || 0) + 1;
-      if (l.device_id === deviceId) likedByMe[l.post_id] = true;
+      if (l.author_key === myAuthorKey) likedByMe[l.post_id] = true;
     });
     var cmtRows = [];
-    try { cmtRows = await apiGet("/rest/v1/comments?select=id,post_id,content,image_url,author_name,is_anonymous,device_id,created_at&post_id=eq." + id + "&order=created_at.asc&limit=100"); } catch (e) { cmtRows = []; }
+    try { cmtRows = await apiGet("/rest/v1/comments?select=id,post_id,content,image_url,author_name,is_anonymous,author_key,created_at&post_id=eq." + id + "&order=created_at.asc&limit=100"); } catch (e) { cmtRows = []; }
     commentCount = {}; feedComments = {};
     (cmtRows || []).forEach(function (c) {
       commentCount[c.post_id] = (commentCount[c.post_id] || 0) + 1;
@@ -3260,22 +3286,22 @@ async function _openPost(id) {
       feedComments[c.post_id].push(c);
     });
     var cmtLikes = [];
-    try { cmtLikes = await apiGet("/rest/v1/comment_likes?select=comment_id,device_id&limit=2000"); } catch (e) { cmtLikes = []; }
+    try { cmtLikes = await apiGet("/rest/v1/comment_likes?select=comment_id,author_key&limit=2000"); } catch (e) { cmtLikes = []; }
     cmtLikeCount = {}; cmtLikedByMe = {};
     (cmtLikes || []).forEach(function (l) {
       cmtLikeCount[l.comment_id] = (cmtLikeCount[l.comment_id] || 0) + 1;
-      if (l.device_id === deviceId) cmtLikedByMe[l.comment_id] = true;
+      if (l.author_key === myAuthorKey) cmtLikedByMe[l.comment_id] = true;
     });
     var pollOpts = [];
     try { pollOpts = await apiGet("/rest/v1/poll_options?select=id,post_id,option_text,sort_order&post_id=eq." + id + "&order=sort_order.asc"); } catch (e) { pollOpts = []; }
     var pollVotes = [];
-    try { pollVotes = await apiGet("/rest/v1/poll_votes?select=post_id,option_id,device_id&post_id=eq." + id + "&limit=1000"); } catch (e) { pollVotes = []; }
+    try { pollVotes = await apiGet("/rest/v1/poll_votes?select=post_id,option_id,author_key&post_id=eq." + id + "&limit=1000"); } catch (e) { pollVotes = []; }
     pollOptionsByPost = {}; pollVotesByPost = {};
     pollOptionsByPost[id] = pollOpts || [];
     pollVotesByPost[id] = pollVotes || [];
     var dids = [];
-    if (!p.is_anonymous && p.device_id) dids.push(p.device_id);
-    (cmtRows || []).forEach(function (c) { if (!c.is_anonymous && c.device_id && dids.indexOf(c.device_id) < 0) dids.push(c.device_id); });
+    if (!p.is_anonymous && p.author_key) dids.push(p.author_key);
+    (cmtRows || []).forEach(function (c) { if (!c.is_anonymous && c.author_key && dids.indexOf(c.author_key) < 0) dids.push(c.author_key); });
     await fetchProfiles(dids);
     box.innerHTML = postHtml(p, s, 0, true);
   } catch (e) {
@@ -3670,7 +3696,7 @@ function closePickSheet() {
 document.getElementById("navHome").onclick = goHome;
 document.getElementById("navMine").onclick = function () { showMine(); };
 document.getElementById("navPost").onclick = function () { if (currentView === "section" && currentSection) openCompose(currentSection); else openPickSheet(); };
-document.getElementById("navProfile").onclick = function () { openProfile(deviceId); };
+document.getElementById("navProfile").onclick = function () { ensureAuthorKey().then(function (k) { if (k) openProfile(k); else toast("网络不太好，请稍后再试"); }); };
 document.getElementById("navMore").onclick = openMoreSheet;
 document.getElementById("moreOverlay").onclick = closeMoreSheet;
 document.getElementById("pickOverlay").onclick = closePickSheet;
@@ -3731,7 +3757,7 @@ document.getElementById("searchClear").onclick = clearSearch;
 /* 我的帖子 */
 /* mineLink 已由底栏 navMine 接管 */
 document.getElementById("mineCrumb").onclick = function (e) { if (e) e.preventDefault(); _showHome(); };
-document.getElementById("mineProfileLink").onclick = function (e) { if (e) e.preventDefault(); window.location.hash = "#/u/" + encodeURIComponent(deviceId); }; /* 去个人主页记恢复码 */
+document.getElementById("mineProfileLink").onclick = function (e) { if (e) e.preventDefault(); ensureAuthorKey().then(function (k) { if (k) window.location.hash = "#/u/" + encodeURIComponent(k); }); }; /* 去个人主页记恢复码 */
 document.getElementById("mineRefresh").onclick = function () { loadMine(); };
 document.getElementById("mineExport").onclick = exportMyPosts;
 /* 我的主页 */
@@ -3825,7 +3851,9 @@ document.getElementById("recoveryRestoreBtn").onclick = async function () {
     var did = await apiPost("/rest/v1/rpc/restore_by_code", { p_code: code });
     if (did && typeof did === "string" && did.indexOf("d_") === 0) {
       lsSet("cb_device_id", did);
-      window.location.hash = "#/u/" + did; /* 刷新后落在恢复后的身份主页，而不是新身份的空主页 */
+      var akey = null;
+      try { akey = await apiPost("/rest/v1/rpc/my_author_key", { p_device_id: did }); } catch (e) {}
+      window.location.hash = akey ? "#/u/" + akey : "#/"; /* 刷新后落在恢复后的身份主页，而不是新身份的空主页 */
       toast("身份已恢复，正在刷新");
       setTimeout(function () { window.location.reload(); }, 800);
     } else {
@@ -3954,6 +3982,7 @@ function skelAdminHtml() {
 
 /* 把一组帖子数据（帖子+点赞+评论+评论点赞）写进页面用的全局变量，并批量拿实名主页 */
 async function applyFeedData(d) {
+  await ensureAuthorKey();
   var posts = d.posts || [];
   var likes = d.likes || [];
   var cmtRows = d.cmtRows || [];
@@ -3963,7 +3992,7 @@ async function applyFeedData(d) {
   likeCount = {}; likedByMe = {};
   (likes || []).forEach(function (l) {
     likeCount[l.post_id] = (likeCount[l.post_id] || 0) + 1;
-    if (l.device_id === deviceId) likedByMe[l.post_id] = true;
+    if (l.author_key === myAuthorKey) likedByMe[l.post_id] = true;
   });
   commentCount = {}; feedComments = {};
   (cmtRows || []).forEach(function (c) {
@@ -3974,7 +4003,7 @@ async function applyFeedData(d) {
   cmtLikeCount = {}; cmtLikedByMe = {};
   (cmtLikes || []).forEach(function (l) {
     cmtLikeCount[l.comment_id] = (cmtLikeCount[l.comment_id] || 0) + 1;
-    if (l.device_id === deviceId) cmtLikedByMe[l.comment_id] = true;
+    if (l.author_key === myAuthorKey) cmtLikedByMe[l.comment_id] = true;
   });
   pollOptionsByPost = {}; pollVotesByPost = {};
   (pollOpts || []).forEach(function (o) {
@@ -3988,8 +4017,8 @@ async function applyFeedData(d) {
   feedPosts = posts;
   /* 实名帖和实名评论先批量拿作者主页（头像+昵称），匿名帖不拿 */
   var dids = [];
-  feedPosts.forEach(function (p) { if (!p.is_anonymous && p.device_id && dids.indexOf(p.device_id) < 0) dids.push(p.device_id); });
-  (cmtRows || []).forEach(function (c) { if (!c.is_anonymous && c.device_id && dids.indexOf(c.device_id) < 0) dids.push(c.device_id); });
+  feedPosts.forEach(function (p) { if (!p.is_anonymous && p.author_key && dids.indexOf(p.author_key) < 0) dids.push(p.author_key); });
+  (cmtRows || []).forEach(function (c) { if (!c.is_anonymous && c.author_key && dids.indexOf(c.author_key) < 0) dids.push(c.author_key); });
   await fetchProfiles(dids);
 }
 
@@ -4000,7 +4029,7 @@ var feedOffset = 0;          /* 最新排序下已向服务端请求的帖子数
 var feedHasMore = false;     /* 服务端是否还有更多（最新排序） */
 var feedAllLoaded = false;   /* 最热排序/风采自荐：已一次拉全量 */
 function postsUrl(slug, limit, offset) {
-  var q = "/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,device_id,resolved,is_featured,created_at&";
+  var q = "/rest/v1/posts?select=id,section,title,content,image_url,image_urls,image_paths,video_url,video_path,author_name,is_anonymous,author_key,resolved,is_featured,created_at&";
   if (slug === "mix") {
     /* 综合交流：默认查三个分类的全部帖子（section IN），按时间倒序；筛了分类就只查那一个 */
     var slugs = mixFilterSlugs();
@@ -4045,7 +4074,7 @@ async function loadFeed(slug, append) {
       feedPosts = feedPosts.concat(nextPosts || []);
       feedShown += FEED_PAGE;
       var dids = [];
-      (nextPosts || []).forEach(function (p) { if (!p.is_anonymous && p.device_id && dids.indexOf(p.device_id) < 0) dids.push(p.device_id); });
+      (nextPosts || []).forEach(function (p) { if (!p.is_anonymous && p.author_key && dids.indexOf(p.author_key) < 0) dids.push(p.author_key); });
       await fetchProfiles(dids);
       renderFeed(slug);
       if (slug === "contest") renderRank();
@@ -4069,10 +4098,10 @@ async function loadFeed(slug, append) {
     var likes = [], cmtRows = [], cmtLikes = [], pollOpts = [], pollVotes = [];
     if (postIds.length) {
       var results = await Promise.all([
-        apiGet("/rest/v1/post_likes?select=post_id,device_id" + inPosts).catch(function () { return []; }),
-        apiGet("/rest/v1/comments?select=id,post_id,content,image_url,author_name,is_anonymous,device_id,created_at" + inPosts + "&order=created_at.asc&limit=500").catch(function () { return []; }),
+        apiGet("/rest/v1/post_likes?select=post_id,author_key" + inPosts).catch(function () { return []; }),
+        apiGet("/rest/v1/comments?select=id,post_id,content,image_url,author_name,is_anonymous,author_key,created_at" + inPosts + "&order=created_at.asc&limit=500").catch(function () { return []; }),
         apiGet("/rest/v1/poll_options?select=id,post_id,option_text,sort_order" + inPosts + "&order=sort_order.asc&limit=500").catch(function () { return []; }),
-        apiGet("/rest/v1/poll_votes?select=post_id,option_id,device_id" + inPosts + "&limit=1000").catch(function () { return []; })
+        apiGet("/rest/v1/poll_votes?select=post_id,option_id,author_key" + inPosts + "&limit=1000").catch(function () { return []; })
       ]);
       likes = results[0] || [];
       cmtRows = results[1] || [];
@@ -4080,7 +4109,7 @@ async function loadFeed(slug, append) {
       pollVotes = results[3] || [];
       var cmtIds = cmtRows.map(function (c) { return c.id; }).filter(Boolean);
       if (cmtIds.length) {
-        cmtLikes = await apiGet("/rest/v1/comment_likes?select=comment_id,device_id&comment_id=in.(" + cmtIds.map(encodeURIComponent).join(",") + ")&limit=1000").catch(function () { return []; });
+        cmtLikes = await apiGet("/rest/v1/comment_likes?select=comment_id,author_key&comment_id=in.(" + cmtIds.map(encodeURIComponent).join(",") + ")&limit=1000").catch(function () { return []; });
       }
     }
     var fresh = { posts: posts || [], likes: likes, cmtRows: cmtRows, cmtLikes: cmtLikes, pollOpts: pollOpts, pollVotes: pollVotes };
@@ -4259,7 +4288,7 @@ function pollBoxHtml(pid) {
   var votes = pollVotesByPost[pid] || [];
   var total = votes.length;
   var myVote = null;
-  votes.forEach(function (v) { if (v.device_id === deviceId) myVote = v.option_id; });
+  votes.forEach(function (v) { if (v.author_key === myAuthorKey) myVote = v.option_id; });
   var voted = myVote !== null; /* 投过票就定死，不能再点别的选项 */
   var rows = opts.map(function (o) {
     var c = 0;
@@ -4276,10 +4305,10 @@ function pollBoxHtml(pid) {
 function postHtml(p, s, i, full) {
   var isAnon = !!p.is_anonymous;
   /* 匿名：只显示“匿名”，不显示头像姓名，也点不进主页；实名：显示主页头像+昵称，点头像/名字进主页 */
-  var who = isAnon ? "匿名" : esc(profName(p.device_id, p.author_name));
-  var av = isAnon ? "匿" : esc(profAvatar(p.device_id, p.author_name));
+  var who = isAnon ? "匿名" : esc(profName(p.author_key, p.author_name));
+  var av = isAnon ? "匿" : esc(profAvatar(p.author_key, p.author_name));
   var whoCls = isAnon ? "who anon" : "who prof";
-  var whoAttr = isAnon ? "" : ' data-prof="' + esc(p.device_id || "") + '"';
+  var whoAttr = isAnon ? "" : ' data-prof="' + esc(p.author_key || "") + '"';
   var title = p.title ? '<div class="post-title">' + esc(p.title) + '</div>' : "";
   var img = postMediaHtml(p);
   var poll = pollBoxHtml(p.id);
@@ -4290,7 +4319,7 @@ function postHtml(p, s, i, full) {
   var edit = isMyPost(p) ? '<button class="edit" data-id="' + p.id + '" type="button">编辑</button>' : "";
   var share = full ? '<button class="share" data-id="' + p.id + '" type="button">分享</button>' : ""; /* 详情页才有：一键复制分享 */
   var resolveBtn = "";
-  if (p.device_id === deviceId && (p.section === "lostfound" || p.section === "study" || p.section === "proposal")) {
+  if (myAuthorKey && p.author_key === myAuthorKey && (p.section === "lostfound" || p.section === "study" || p.section === "proposal")) {
     var _rYes = p.section === "lostfound" ? "已找到" : (p.section === "proposal" ? "已采纳" : "已解决");
     resolveBtn = '<button class="resolve-btn" data-id="' + p.id + '" data-section="' + p.section + '" data-resolved="' + (p.resolved ? "1" : "0") + '" type="button">' + (p.resolved ? ("取消" + _rYes) : ("标为" + _rYes)) + '</button>';
   }
@@ -4312,7 +4341,7 @@ function postHtml(p, s, i, full) {
     '<button class="report" data-id="' + p.id + '" type="button">举报</button>' + share + edit + del + resolveBtn + featureBtn +
     '</div>' +
     '<div class="cmt-box open" data-cmtbox="' + p.id + '">' +
-    '<div class="cmt-list" data-cmtlist="' + p.id + '">' + cmtListHtml(p.id, full, p.device_id) + '</div>' +
+    '<div class="cmt-list" data-cmtlist="' + p.id + '">' + cmtListHtml(p.id, full, p.author_key) + '</div>' +
     '<div class="cmt-input-row"><label class="cmt-photo-btn" title="上传照片">＋<input type="file" class="cmt-photo" data-cmtphoto="' + p.id + '" accept="image/*" style="display:none"></label><input type="text" class="cmt-input" data-cmtinput="' + p.id + '" maxlength="300" placeholder="写评论……"><button class="cmt-send" data-id="' + p.id + '" type="button">发送</button></div>' +
     '</div>' +
     '<div class="report-box" data-report="' + p.id + '" style="display:none"><div style="font-size:13px;color:#999;margin-bottom:6px">请选择举报理由：</div>' +
@@ -4768,10 +4797,10 @@ async function doPollVote(btn) {
   var pid = btn.getAttribute("data-poll-vote");
   var oid = btn.getAttribute("data-opt");
   var cur = pollVotesByPost[pid] || [];
-  if (cur.some(function (v) { return v.device_id === deviceId; })) return; /* 已投过就不再投 */
+  if (cur.some(function (v) { return v.author_key === myAuthorKey; })) return; /* 已投过就不再投 */
   /* 乐观更新：先记票重绘，点了马上就有反应，不用等网络 */
-  pollVotesByPost[pid] = cur.filter(function (v) { return v.device_id !== deviceId; });
-  pollVotesByPost[pid].push({ post_id: pid, option_id: oid, device_id: deviceId });
+  pollVotesByPost[pid] = cur.filter(function (v) { return v.author_key !== myAuthorKey; });
+  pollVotesByPost[pid].push({ post_id: pid, option_id: oid, author_key: myAuthorKey });
   var box = document.querySelector('[data-pollbox="' + pid + '"]');
   if (box) box.outerHTML = pollBoxHtml(pid);
   var ok = false;
@@ -4781,14 +4810,14 @@ async function doPollVote(btn) {
   if (ok) return; /* 成功：本地已是最新，无需再动 */
   /* 失败：重新拉一次该帖投票，同步真实状态 */
   try {
-    var fresh = await apiGet("/rest/v1/poll_votes?select=post_id,option_id,device_id&post_id=eq." + pid + "&limit=1000");
+    var fresh = await apiGet("/rest/v1/poll_votes?select=post_id,option_id,author_key&post_id=eq." + pid + "&limit=1000");
     pollVotesByPost[pid] = fresh || [];
     var box2 = document.querySelector('[data-pollbox="' + pid + '"]');
     if (box2) box2.outerHTML = pollBoxHtml(pid);
-    var mine = (pollVotesByPost[pid] || []).some(function (v) { return v.device_id === deviceId; });
+    var mine = (pollVotesByPost[pid] || []).some(function (v) { return v.author_key === myAuthorKey; });
     toast(mine ? "你已经投过票了，不能改票" : "投票失败，请重试");
   } catch (e2) {
-    pollVotesByPost[pid] = (pollVotesByPost[pid] || []).filter(function (v) { return v.device_id !== deviceId; });
+    pollVotesByPost[pid] = (pollVotesByPost[pid] || []).filter(function (v) { return v.author_key !== myAuthorKey; });
     var box3 = document.querySelector('[data-pollbox="' + pid + '"]');
     if (box3) box3.outerHTML = pollBoxHtml(pid);
     toast("投票失败，请重试");
@@ -4816,22 +4845,22 @@ function anonNickMap(pid) {
   var map = {};
   var n = 0;
   rows.forEach(function (c) {
-    if (c.is_anonymous && c.device_id && !map[c.device_id]) { n++; map[c.device_id] = "匿名同学 #" + n; }
+    if (c.is_anonymous && c.author_key && !map[c.author_key]) { n++; map[c.author_key] = "匿名同学 #" + n; }
   });
   return map;
 }
-function postDeviceIdOf(pid) {
-  for (var i = 0; i < feedPosts.length; i++) if (feedPosts[i].id === pid) return feedPosts[i].device_id;
-  if (detailPost && detailPost.id === pid) return detailPost.device_id;
+function postAuthorKeyOf(pid) {
+  for (var i = 0; i < feedPosts.length; i++) if (feedPosts[i].id === pid) return feedPosts[i].author_key;
+  if (detailPost && detailPost.id === pid) return detailPost.author_key;
   return null;
 }
 /* 单条评论：头像+名字+时间+文字+图片+点赞♥+举报+删除 */
-function commentHtml(c, pid, postDeviceId, nickMap) {
+function commentHtml(c, pid, postAuthorKey, nickMap) {
   var isAnon = !!c.is_anonymous;
-  var isOP = postDeviceId && c.device_id && c.device_id === postDeviceId;
-  var who = isAnon ? ((nickMap && nickMap[c.device_id]) || "匿名") : esc(profName(c.device_id, c.author_name));
-  var av = isAnon ? "匿" : esc(profAvatar(c.device_id, c.author_name));
-  var whoAttr = isAnon ? "" : ' data-prof="' + esc(c.device_id || "") + '"';
+  var isOP = postAuthorKey && c.author_key && c.author_key === postAuthorKey;
+  var who = isAnon ? ((nickMap && nickMap[c.author_key]) || "匿名") : esc(profName(c.author_key, c.author_name));
+  var av = isAnon ? "匿" : esc(profAvatar(c.author_key, c.author_name));
+  var whoAttr = isAnon ? "" : ' data-prof="' + esc(c.author_key || "") + '"';
   var opBadge = isOP ? '<span class="op-badge">楼主</span>' : "";
   var canDel = isMyComment(c.id) || !!adminToken;
   var del = canDel ? '<button class="del-cmt" data-cid="' + c.id + '" data-pid="' + pid + '" type="button">删除</button>' : "";
@@ -4844,13 +4873,13 @@ function commentHtml(c, pid, postDeviceId, nickMap) {
     '</div></div>';
 }
 /* 评论列表（默认直接展示，不用点开）：0 条显示友好提示，不足 2 条展示有的几条；只有超过 2 条时下面才有“展示全部评论”进详情页 */
-function cmtListHtml(pid, full, postDeviceId) {
+function cmtListHtml(pid, full, postAuthorKey) {
   var rows = feedComments[pid] || [];
   if (!rows.length) return '<div class="cmt-empty">发一条友善的评论吧</div>';
   var nickMap = anonNickMap(pid);
-  if (postDeviceId === undefined) postDeviceId = postDeviceIdOf(pid);
+  if (postAuthorKey === undefined) postAuthorKey = postAuthorKeyOf(pid);
   var shown = full ? rows : rows.slice(0, 2);
-  var html = shown.map(function (c) { return commentHtml(c, pid, postDeviceId, nickMap); }).join("");
+  var html = shown.map(function (c) { return commentHtml(c, pid, postAuthorKey, nickMap); }).join("");
   if (!full && rows.length > 2) html += '<button class="cmt-more" data-postid="' + pid + '" type="button">展示全部评论</button>';
   return html;
 }
@@ -4859,25 +4888,26 @@ async function loadComments(pid, full) {
   var list = document.querySelector('[data-cmtlist="' + pid + '"]');
   if (!list) return;
   try {
-    var rows = await apiGet("/rest/v1/comments?select=id,post_id,content,image_url,image_path,author_name,is_anonymous,device_id,created_at&post_id=eq." + pid + "&order=created_at.asc&limit=100");
+    await ensureAuthorKey();
+    var rows = await apiGet("/rest/v1/comments?select=id,post_id,content,image_url,image_path,author_name,is_anonymous,author_key,created_at&post_id=eq." + pid + "&order=created_at.asc&limit=100");
     commentLoaded[pid] = true;
     feedComments[pid] = rows || [];
     commentCount[pid] = (rows || []).length;
     updateCmtCount(pid);
     var dids = [];
-    (rows || []).forEach(function (c) { if (!c.is_anonymous && c.device_id && dids.indexOf(c.device_id) < 0) dids.push(c.device_id); });
+    (rows || []).forEach(function (c) { if (!c.is_anonymous && c.author_key && dids.indexOf(c.author_key) < 0) dids.push(c.author_key); });
     await fetchProfiles(dids);
     var cids = (rows || []).map(function (c) { return c.id; });
     if (cids.length) {
       cids.forEach(function (id) { delete cmtLikeCount[id]; delete cmtLikedByMe[id]; });
       var likes = [];
-      try { likes = await apiGet("/rest/v1/comment_likes?select=comment_id,device_id&comment_id=in.(" + cids.map(encodeURIComponent).join(",") + ")"); } catch (e) { likes = []; }
+      try { likes = await apiGet("/rest/v1/comment_likes?select=comment_id,author_key&comment_id=in.(" + cids.map(encodeURIComponent).join(",") + ")"); } catch (e) { likes = []; }
       (likes || []).forEach(function (l) {
         cmtLikeCount[l.comment_id] = (cmtLikeCount[l.comment_id] || 0) + 1;
-        if (l.device_id === deviceId) cmtLikedByMe[l.comment_id] = true;
+        if (l.author_key === myAuthorKey) cmtLikedByMe[l.comment_id] = true;
       });
     }
-    list.innerHTML = cmtListHtml(pid, full, postDeviceIdOf(pid));
+    list.innerHTML = cmtListHtml(pid, full, postAuthorKeyOf(pid));
   } catch (e) {
     list.innerHTML = '<div class="cmt-empty">评论加载失败，刷新一下试试</div>';
   }
@@ -5136,6 +5166,7 @@ document.getElementById("adminCmtList").addEventListener("click", async function
 /* ---------- v1.3: 访问统计 ---------- */
 function recordVisit() {
   if (!deviceId) return;
+  ensureAuthorKey(); /* 提前拿 author_key，后面比对身份要用 */
   apiPost("/rest/v1/rpc/record_visit", { p_device_id: deviceId }).catch(function () {});
 }
 async function loadVisitStats() {
