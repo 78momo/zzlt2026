@@ -2424,8 +2424,8 @@ var MIX_CATS = [
   { slug: "study", name: "学习交流", tag: "学习" }
 ];
 var MIX_SECTION = { slug: "mix", icon: "msgSquare", name: "综合交流", color: "#059669", bg: "rgba(5,150,105,0.12)", desc: "匿名树洞、自由讨论、学习交流，都在这儿", formTitle: "发帖到综合交流", formPh: "想说什么就说什么……" };
-/* 首页和导航里的板块顺序：心愿墙、风采自荐、实名墙、综合交流、失物寻回 */
-var UI_SECTIONS = [SECTIONS[0], SECTIONS[1], SECTIONS[6], MIX_SECTION, SECTIONS[3], SECTIONS[7]];
+/* 首页和导航里的板块顺序：心愿墙、校园提案、风采自荐、实名墙、综合交流、失物寻回（Nai Long 2026-12-12 定） */
+var UI_SECTIONS = [SECTIONS[0], SECTIONS[7], SECTIONS[1], SECTIONS[6], MIX_SECTION, SECTIONS[3]];
 function mixCatBySlug(slug) { for (var i = 0; i < MIX_CATS.length; i++) if (MIX_CATS[i].slug === slug) return MIX_CATS[i]; return null; }
 function isMixSlug(slug) { return MIX_SLUGS.indexOf(slug) >= 0; }
 
