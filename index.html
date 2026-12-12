@@ -4195,6 +4195,52 @@ async function applyFeedData(d) {
   await fetchProfiles(dids);
 }
 
+
+/* 加载更多时给新一页帖子补拉点赞/评论/投票并合并进现有状态（首屏只拉了前 20 条的，2026-12-12 修） */
+async function mergeFeedExtras(posts) {
+  await ensureAuthorKey();
+  var postIds = (posts || []).map(function (p) { return p.id; }).filter(Boolean);
+  var dids = [];
+  (posts || []).forEach(function (p) { if (!p.is_anonymous && p.author_key && dids.indexOf(p.author_key) < 0) dids.push(p.author_key); });
+  if (postIds.length) {
+    var inPosts = "&post_id=in.(" + postIds.map(encodeURIComponent).join(",") + ")";
+    var results = await Promise.all([
+      apiGet("/rest/v1/post_likes?select=post_id,author_key" + inPosts).catch(function () { return []; }),
+      apiGet("/rest/v1/comments?select=id,post_id,content,image_url,author_name,is_anonymous,author_key,created_at" + inPosts + "&order=created_at.asc&limit=500").catch(function () { return []; }),
+      apiGet("/rest/v1/poll_options?select=id,post_id,option_text,sort_order" + inPosts + "&order=sort_order.asc&limit=500").catch(function () { return []; }),
+      apiGet("/rest/v1/poll_votes?select=post_id,option_id,author_key" + inPosts + "&limit=1000").catch(function () { return []; })
+    ]);
+    (results[0] || []).forEach(function (l) {
+      likeCount[l.post_id] = (likeCount[l.post_id] || 0) + 1;
+      if (l.author_key === myAuthorKey) likedByMe[l.post_id] = true;
+    });
+    var cmtRows = results[1] || [];
+    cmtRows.forEach(function (c) {
+      commentCount[c.post_id] = (commentCount[c.post_id] || 0) + 1;
+      if (!feedComments[c.post_id]) feedComments[c.post_id] = [];
+      feedComments[c.post_id].push(c);
+      if (!c.is_anonymous && c.author_key && dids.indexOf(c.author_key) < 0) dids.push(c.author_key);
+    });
+    (results[2] || []).forEach(function (o) {
+      if (!pollOptionsByPost[o.post_id]) pollOptionsByPost[o.post_id] = [];
+      pollOptionsByPost[o.post_id].push(o);
+    });
+    (results[3] || []).forEach(function (v) {
+      if (!pollVotesByPost[v.post_id]) pollVotesByPost[v.post_id] = [];
+      pollVotesByPost[v.post_id].push(v);
+    });
+    var cmtIds = cmtRows.map(function (c) { return c.id; }).filter(Boolean);
+    if (cmtIds.length) {
+      var cmtLikes = await apiGet("/rest/v1/comment_likes?select=comment_id,author_key&comment_id=in.(" + cmtIds.map(encodeURIComponent).join(",") + ")&limit=1000").catch(function () { return []; });
+      (cmtLikes || []).forEach(function (l) {
+        cmtLikeCount[l.comment_id] = (cmtLikeCount[l.comment_id] || 0) + 1;
+        if (l.author_key === myAuthorKey) cmtLikedByMe[l.comment_id] = true;
+      });
+    }
+  }
+  await fetchProfiles(dids);
+}
+
 /* ---------- 帖子分页：首屏只拉 20 条，点“加载更多”再拉下一页 ---------- */
 var FEED_PAGE = 20;
 var feedShown = FEED_PAGE;   /* 当前展示的帖子数 */
@@ -4240,16 +4286,14 @@ async function loadFeed(slug, append) {
   }
   try {
     if (append) {
-      /* 只拉下一页帖子；点赞/评论首屏已拉全量，不用重复拉 */
+      /* 拉下一页帖子，并给这一页补拉点赞/评论/投票（首屏只拉了前 20 条的） */
       var nextPosts = await apiGet(postsUrl(slug, FEED_PAGE + 1, feedOffset));
       feedHasMore = (nextPosts || []).length > FEED_PAGE;
       if (feedHasMore) nextPosts = nextPosts.slice(0, FEED_PAGE);
       feedOffset += (nextPosts || []).length;
       feedPosts = feedPosts.concat(nextPosts || []);
       feedShown += FEED_PAGE;
-      var dids = [];
-      (nextPosts || []).forEach(function (p) { if (!p.is_anonymous && p.author_key && dids.indexOf(p.author_key) < 0) dids.push(p.author_key); });
-      await fetchProfiles(dids);
+      await mergeFeedExtras(nextPosts || []);
       renderFeed(slug);
       if (slug === "contest") renderRank();
       return;
