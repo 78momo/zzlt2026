@@ -1607,6 +1607,478 @@ body.real-name-mode .nav-post-pill {
   font-variant-numeric: tabular-nums;
 }
 
+
+
+/* ==========================================================================
+   v2.0 丝滑动效引擎 + 6 板块 Bento 平衡布局 + 「校园提案」专属紫韵配色
+   ========================================================================== */
+:root {
+  --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --spring: var(--ease-fluid);
+}
+
+/* 1. 6 板块 Bento 布局重构（移动端 2 列无孤儿卡 / 桌面端 6 列三行满格错落） */
+#secGrid .sec-card:nth-child(5) { grid-column: auto; }
+#secGrid .sec-card:nth-child(6) { grid-column: auto; }
+#secGrid .sec-card:nth-child(5) p,
+#secGrid .sec-card:nth-child(6) p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (min-width: 640px) {
+  #secGrid .sec-card:nth-child(1) { grid-column: span 4; }
+  #secGrid .sec-card:nth-child(2) { grid-column: span 2; }
+  #secGrid .sec-card:nth-child(3) { grid-column: span 2; }
+  #secGrid .sec-card:nth-child(4) { grid-column: span 4; }
+  #secGrid .sec-card:nth-child(5) { grid-column: span 3; }
+  #secGrid .sec-card:nth-child(6) { grid-column: span 3; }
+}
+
+/* 2. 「校园提案」专属优雅紫韵卡片（浅色 + 深色双适配） */
+#secGrid .sec-card[data-slug="proposal"] {
+  background: linear-gradient(135deg, #F5F3FF 0%, #EDE9FE 58%, #E0E7FF 100%);
+  border-color: rgba(124, 58, 237, 0.16);
+}
+:root[data-theme="dark"] #secGrid .sec-card[data-slug="proposal"] {
+  background: linear-gradient(135deg, rgba(109, 40, 217, 0.26) 0%, #151F32 72%);
+  border-color: rgba(167, 139, 250, 0.24);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) #secGrid .sec-card[data-slug="proposal"] {
+    background: linear-gradient(135deg, rgba(109, 40, 217, 0.26) 0%, #151F32 72%);
+    border-color: rgba(167, 139, 250, 0.24);
+  }
+}
+
+/* 3. 物理惯性视图切换 & 阶梯级联入场（彻底告别机械 ease 跳变） */
+@keyframes viewFluidIn {
+  0%   { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.992); filter: blur(2px); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+@keyframes cardFluidUp {
+  0%   { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.978); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes dlgFluidIn {
+  0%   { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.94); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes likeElastic {
+  0%   { transform: scale(1); }
+  30%  { transform: scale(1.28) rotate(-6deg); }
+  62%  { transform: scale(0.92) rotate(3deg); }
+  84%  { transform: scale(1.06) rotate(0deg); }
+  100% { transform: scale(1); }
+}
+@keyframes likeRingBurst {
+  0%   { opacity: 0.72; transform: translate(-50%, -50%) scale(0.45); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.9); }
+}
+@keyframes floatPlusFluid {
+  0%   { opacity: 0; transform: translate(-50%, 4px) scale(0.7); }
+  25%  { opacity: 1; transform: translate(-50%, -8px) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -28px) scale(1); }
+}
+@keyframes heroSheen {
+  0%   { transform: translateX(-120%) skewX(-18deg); opacity: 0; }
+  15%  { opacity: 0.22; }
+  45%  { transform: translateX(220%) skewX(-18deg); opacity: 0; }
+  100% { transform: translateX(220%) skewX(-18deg); opacity: 0; }
+}
+@keyframes skelShimmer {
+  0%   { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+
+#viewHome, #viewSection, #viewAdmin, #viewMine, #viewProfile, #viewPost, #viewCompose {
+  will-change: transform, opacity;
+}
+.view-enter {
+  animation: viewFluidIn 0.44s var(--ease-fluid) both !important;
+}
+.sec-card, .mini-post, .card {
+  animation: cardFluidUp 0.52s var(--ease-fluid) both !important;
+  will-change: transform, opacity;
+}
+.post {
+  animation: cardFluidUp 0.46s var(--ease-fluid) both !important;
+  transition: transform 0.34s var(--ease-fluid), box-shadow 0.34s var(--ease-fluid), border-color 0.25s ease !important;
+}
+.post.reveal-wait {
+  animation: none !important;
+  opacity: 0;
+  transform: translate3d(0, 22px, 0) scale(0.985);
+}
+.post.reveal-in {
+  animation: none !important;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition: opacity 0.48s var(--ease-fluid), transform 0.52s var(--ease-fluid), box-shadow 0.34s var(--ease-fluid), border-color 0.25s ease !important;
+}
+
+/* 4. 英雄头卡柔光流扫 + Bento 卡片灵动悬浮与图标回弹 */
+.campus-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+  pointer-events: none;
+  animation: heroSheen 8.5s var(--ease-fluid) infinite;
+}
+#secGrid .sec-card {
+  transition: transform 0.38s var(--ease-fluid), box-shadow 0.38s var(--ease-fluid), border-color 0.28s ease !important;
+}
+#secGrid .sec-card:hover {
+  transform: translate3d(0, -4px, 0) !important;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.09), 0 4px 10px rgba(15, 23, 42, 0.04) !important;
+}
+#secGrid .sec-card:active {
+  transform: translate3d(0, -1px, 0) scale(0.975) !important;
+  transition-duration: 0.14s !important;
+}
+#secGrid .sec-card .icon {
+  transition: transform 0.42s var(--ease-spring), box-shadow 0.32s var(--ease-fluid);
+}
+#secGrid .sec-card:hover .icon {
+  transform: scale(1.1) rotate(-4deg);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.10);
+}
+#secGrid .sec-card .sec-watermark {
+  transition: transform 0.56s var(--ease-fluid), opacity 0.4s ease !important;
+}
+#secGrid .sec-card:hover .sec-watermark {
+  transform: rotate(-2deg) scale(1.14) translate3d(-4px, -4px, 0) !important;
+  opacity: 0.16 !important;
+}
+#homeLatest .mini-post {
+  transition: transform 0.34s var(--ease-fluid), box-shadow 0.34s var(--ease-fluid), border-color 0.25s ease !important;
+}
+#homeLatest .mini-post:hover {
+  transform: translate3d(0, -3px, 0) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+#homeLatest .mini-post:active {
+  transform: scale(0.98) !important;
+  transition-duration: 0.12s !important;
+}
+
+/* 5. 点赞微爆发 + 弹性胶囊按钮 + 丝滑评论展开 */
+.like, .cmt-btn, .report, .del, .share, .edit, .resolve-btn, .feature-btn {
+  transition: transform 0.32s var(--ease-spring), background-color 0.22s ease, color 0.22s ease, box-shadow 0.24s ease !important;
+}
+.like:active, .cmt-btn:active, .submit:active, .nav-post-pill:active, .bottom-nav-item:active {
+  transform: scale(0.91) !important;
+  transition-duration: 0.11s !important;
+}
+.like.liked, .like.popping, .pop-like {
+  animation: likeElastic 0.46s var(--ease-spring) !important;
+}
+.like.popping::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid var(--primary);
+  pointer-events: none;
+  animation: likeRingBurst 0.52s var(--ease-fluid) forwards;
+}
+.float-plus {
+  animation: floatPlusFluid 0.78s var(--ease-fluid) forwards !important;
+}
+.cmt-box {
+  transition: max-height 0.44s var(--ease-fluid), opacity 0.32s var(--ease-fluid), margin-top 0.32s var(--ease-fluid) !important;
+}
+.cmt {
+  animation: cardFluidUp 0.38s var(--ease-fluid) both !important;
+}
+.poll-bar i {
+  transition: width 0.68s var(--ease-fluid) !important;
+  position: relative;
+  overflow: hidden;
+}
+
+/* 6. Toast 悬浮胶囊丝滑进出（不再硬切换 display） */
+.toast {
+  display: block !important;
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  border-radius: 999px !important;
+  padding: 11px 22px !important;
+  background: rgba(15, 23, 42, 0.90) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.24) !important;
+  transform: translate3d(-50%, 16px, 0) scale(0.92) !important;
+  transition: opacity 0.28s var(--ease-fluid), transform 0.38s var(--ease-spring), visibility 0.28s ease !important;
+  animation: none !important;
+}
+.toast.show {
+  opacity: 1;
+  visibility: visible;
+  transform: translate3d(-50%, 0, 0) scale(1) !important;
+}
+
+/* 7. 弹窗、底部抽屉与灯箱丝滑景深缩放 */
+.sheet-overlay {
+  transition: opacity 0.32s var(--ease-fluid) !important;
+}
+.sheet-panel {
+  transition: transform 0.44s var(--ease-fluid) !important;
+  will-change: transform;
+}
+.dlg {
+  animation: dlgFluidIn 0.36s var(--ease-fluid) both !important;
+}
+#lightbox {
+  opacity: 0;
+  transition: opacity 0.26s var(--ease-fluid);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+#lightbox.lb-open {
+  opacity: 1;
+}
+#lightboxImg {
+  transform: scale(0.92);
+  opacity: 0;
+  transition: transform 0.36s var(--ease-fluid), opacity 0.28s var(--ease-fluid);
+}
+#lightbox.lb-open #lightboxImg {
+  transform: scale(1);
+  opacity: 1;
+}
+
+/* 8. 流光扫掠骨架屏（替代生硬闪烁） */
+.skel {
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.14) 25%, rgba(148, 163, 184, 0.28) 50%, rgba(148, 163, 184, 0.14) 75%) !important;
+  background-size: 240% 100% !important;
+  animation: skelShimmer 1.55s ease-in-out infinite !important;
+}
+:root[data-theme="dark"] .skel {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.05) 25%, rgba(255, 255, 255, 0.12) 50%, rgba(255, 255, 255, 0.05) 75%) !important;
+  background-size: 240% 100% !important;
+}
+
+/* 9. 底部 Dock 活跃图标微弹 */
+.bottom-nav-item {
+  transition: color 0.24s ease, background-color 0.28s var(--ease-fluid), transform 0.32s var(--ease-spring) !important;
+}
+.bottom-nav-item.active svg {
+  transform: translateY(-1px) scale(1.08);
+  transition: transform 0.36s var(--ease-spring);
+}
+.post-img {
+  transition: transform 0.38s var(--ease-fluid), opacity 0.3s ease;
+}
+.post-img:hover {
+  transform: scale(1.015);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .campus-hero::after { animation: none !important; display: none !important; }
+  .post.reveal-wait { opacity: 1 !important; transform: none !important; }
+}
+
+
+/* ==========================================================================
+   v2.6 原生质感微动效（克制、跟手、零花哨：iOS / 即刻级物理阻尼与过渡）
+   ========================================================================== */
+:root {
+  --ios-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ios-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ios-bounce: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+/* 1. 方向感页面推拉切换（进入子页从右侧轻推，返回首页从左侧轻回，同级淡入） */
+@keyframes v26PushIn {
+  from { opacity: 0; transform: translate3d(20px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes v26PopIn {
+  from { opacity: 0; transform: translate3d(-16px, 0, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes v26TabIn {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.view-push  { animation: v26PushIn 0.32s var(--ios-spring) both !important; }
+.view-pop   { animation: v26PopIn  0.28s var(--ios-spring) both !important; }
+.view-enter { animation: v26TabIn  0.26s var(--ios-spring) both !important; }
+
+/* 2. 卡片入场更利落（去掉发飘的慢速放大，只留干脆短距离上浮） */
+@keyframes v26CardIn {
+  from { opacity: 0; transform: translate3d(0, 10px, 0); }
+  to   { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.sec-card, .mini-post, .post, .card {
+  animation: v26CardIn 0.32s var(--ios-spring) both !important;
+}
+.post.reveal-wait {
+  animation: none !important;
+  opacity: 0;
+  transform: translate3d(0, 12px, 0);
+}
+.post.reveal-in {
+  animation: none !important;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 0.32s var(--ios-spring), transform 0.36s var(--ios-spring), box-shadow 0.22s ease !important;
+}
+
+/* 3. 克制的触控回弹（按下干净利落，抬起顺滑复位，不做夸张漂移） */
+#secGrid .sec-card {
+  transition: transform 0.24s var(--ios-spring), box-shadow 0.24s ease, border-color 0.2s ease !important;
+}
+#secGrid .sec-card:hover {
+  transform: translate3d(0, -2px, 0) !important;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.07), 0 2px 6px rgba(15, 23, 42, 0.03) !important;
+}
+#secGrid .sec-card:active {
+  transform: scale(0.978) !important;
+  transition-duration: 0.09s !important;
+}
+#secGrid .sec-card .icon {
+  transition: transform 0.28s var(--ios-bounce);
+}
+#secGrid .sec-card:hover .icon {
+  transform: scale(1.06);
+}
+#homeLatest .mini-post {
+  transition: transform 0.22s var(--ios-spring), box-shadow 0.22s ease !important;
+}
+#homeLatest .mini-post:hover {
+  transform: translate3d(0, -1.5px, 0) !important;
+}
+#homeLatest .mini-post:active {
+  transform: scale(0.985) !important;
+  transition-duration: 0.09s !important;
+}
+
+/* 4. 分段控件滑动指示胶囊（最新/最热、列表/宫格、综合交流筛选） */
+.sort-group, .view-group, .mix-filter {
+  position: relative;
+}
+.v26-seg-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: var(--primary);
+  box-shadow: 0 2px 8px rgba(5, 150, 105, 0.22);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: transform 0.32s var(--ios-spring), width 0.32s var(--ios-spring), height 0.32s var(--ios-spring), opacity 0.2s ease;
+  will-change: transform, width;
+}
+body.real-name-mode .v26-seg-thumb {
+  background: #2563EB;
+  box-shadow: 0 2px 8px rgba(37, 99, 235, 0.24);
+}
+.has-v26-thumb > .sort-btn {
+  position: relative;
+  z-index: 1;
+  transition: color 0.22s ease, transform 0.14s var(--ios-spring) !important;
+}
+.has-v26-thumb > .sort-btn.active {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 5. 底部毛玻璃 Dock 滑动指示器 + 活跃图标微弹 */
+.bottom-nav {
+  overflow: visible;
+}
+.v26-dock-thumb {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  height: 48px;
+  border-radius: 18px;
+  background: var(--primary-soft);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  transition: transform 0.34s var(--ios-spring), width 0.34s var(--ios-spring), opacity 0.2s ease;
+  will-change: transform, width;
+}
+.bottom-nav.has-dock-thumb .bottom-nav-item {
+  position: relative;
+  z-index: 1;
+}
+.bottom-nav.has-dock-thumb .bottom-nav-item.active {
+  background: transparent !important;
+}
+.bottom-nav-item svg {
+  transition: transform 0.3s var(--ios-bounce);
+}
+.bottom-nav-item.active svg {
+  transform: translateY(-1px) scale(1.07);
+}
+
+/* 6. 底部抽屉真实手势跟手拖拽 + 弹簧阻尼 */
+.sheet-panel {
+  transition: transform 0.38s var(--ios-spring) !important;
+  touch-action: pan-y;
+}
+.sheet-panel.dragging {
+  transition: none !important;
+}
+.sheet-handle {
+  cursor: grab;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.sheet-panel.dragging .sheet-handle {
+  width: 46px;
+  background: #9CA3AF;
+  cursor: grabbing;
+}
+
+/* 7. 丝滑主题切换（View Transitions API 支持浏览器无闪烁全局淡变） */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.28s;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 8. 公告与评论区丝滑展开 */
+.announce {
+  transition: box-shadow 0.24s ease, border-color 0.24s ease;
+}
+.cmt-box {
+  transition: max-height 0.36s var(--ios-spring), opacity 0.26s ease, margin-top 0.26s ease !important;
+}
+
+/* 9. 点赞克制弹性（去掉大圆环，保留干净的 iOS 心跳回弹） */
+.like.popping::after { display: none !important; }
+@keyframes v26LikeCrisp {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.18); }
+  70%  { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+.like.liked, .like.popping, .pop-like {
+  animation: v26LikeCrisp 0.34s var(--ios-bounce) !important;
+}
+
+/* 10. 极简柔和骨架屏（低对比度 Apple 灰流光） */
+.skel {
+  background: linear-gradient(90deg, rgba(148, 163, 184, 0.10) 25%, rgba(148, 163, 184, 0.19) 50%, rgba(148, 163, 184, 0.10) 75%) !important;
+  background-size: 220% 100% !important;
+  animation: skelShimmer 1.45s ease-in-out infinite !important;
+}
+
 </style>
 </head>
 <body>
@@ -1877,7 +2349,7 @@ body.real-name-mode .nav-post-pill {
 </main>
 
 <footer>
-  <div class="foot-ver" id="footVer">中州校园论坛 · v1.7 · 本校同学自发维护</div>
+  <div class="foot-ver" id="footVer">中州校园论坛 · v2.6 · 本校同学自发维护</div>
 </footer>
 
 <!-- 底部毛玻璃导航栏 -->
@@ -1895,6 +2367,7 @@ body.real-name-mode .nav-post-pill {
   <div class="sheet-handle"></div>
   <button class="sheet-item" id="sheetFeedback" type="button">反馈通道</button>
   <button class="sheet-item" id="sheetRules" type="button">规则声明</button>
+  <button class="sheet-item" id="sheetLost" type="button">防走失链接（点我复制，收藏备用）</button>
   <button class="sheet-item muted-item" id="sheetAdmin" type="button">管理后台</button>
 </div>
 
@@ -1928,7 +2401,8 @@ var ICONS = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
   book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>',
   msgSquare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
-  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>'
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  proposal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>'
 };
 var SECTIONS = [
   { slug: "confession", icon: "heart", name: "心愿墙", color: "#DB2777", bg: "rgba(219,39,119,0.12)", desc: "表白、许愿、想说又不敢当面讲的", formTitle: "写下你的心愿", formPh: "想对 TA 说的话……（最多 500 字）" },
@@ -1937,7 +2411,8 @@ var SECTIONS = [
   { slug: "lostfound", icon: "search", name: "失物寻回", color: "#0284C7", bg: "rgba(2,132,199,0.12)", desc: "校园卡、校服、耳机丢了或捡到了来这喊一声", formTitle: "发布失物寻回", formPh: "丢了什么 / 捡到了什么？写清楚时间地点……" },
   { slug: "study", icon: "book", name: "学习交流", color: "#4F46E5", bg: "rgba(79,70,229,0.12)", desc: "作业不会做、考试有心得，来这儿问问聊聊", formTitle: "发起学习交流", formPh: "哪道题不会？哪个知识点想聊聊？" },
   { slug: "chat", icon: "msgSquare", name: "自由讨论", color: "#059669", bg: "rgba(5,150,105,0.12)", desc: "想到什么说什么，不限话题", formTitle: "自由讨论", formPh: "想说什么就说什么" },
-  { slug: "realname", icon: "user", name: "实名墙", color: "#2563EB", bg: "rgba(37,99,235,0.12)", desc: "实名发布的帖子都在这儿，光明正大讲", formTitle: "实名发帖", formPh: "用真实身份说点什么……" }
+  { slug: "realname", icon: "user", name: "实名墙", color: "#2563EB", bg: "rgba(37,99,235,0.12)", desc: "实名发布的帖子都在这儿，光明正大讲", formTitle: "实名发帖", formPh: "用真实身份说点什么……" },
+  { slug: "proposal", icon: "proposal", name: "校园提案", color: "#7C3AED", bg: "rgba(124,58,237,0.12)", desc: "食堂、宿舍、课程与校园设施建言，理性发声、推动改变", formTitle: "发起校园提案", formPh: "写下你观察到的校园问题与具体改进建议（支持匿名或实名，最多 500 字）……" }
 ];
 var REPORT_REASONS = ["广告引流", "辱骂攻击", "色情低俗", "违法信息", "其他"];
 
@@ -1950,7 +2425,7 @@ var MIX_CATS = [
 ];
 var MIX_SECTION = { slug: "mix", icon: "msgSquare", name: "综合交流", color: "#059669", bg: "rgba(5,150,105,0.12)", desc: "匿名树洞、自由讨论、学习交流，都在这儿", formTitle: "发帖到综合交流", formPh: "想说什么就说什么……" };
 /* 首页和导航里的板块顺序：心愿墙、风采自荐、实名墙、综合交流、失物寻回 */
-var UI_SECTIONS = [SECTIONS[0], SECTIONS[1], SECTIONS[6], MIX_SECTION, SECTIONS[3]];
+var UI_SECTIONS = [SECTIONS[0], SECTIONS[1], SECTIONS[6], MIX_SECTION, SECTIONS[3], SECTIONS[7]];
 function mixCatBySlug(slug) { for (var i = 0; i < MIX_CATS.length; i++) if (MIX_CATS[i].slug === slug) return MIX_CATS[i]; return null; }
 function isMixSlug(slug) { return MIX_SLUGS.indexOf(slug) >= 0; }
 
@@ -1974,7 +2449,7 @@ function cacheSet(key, data) {
   } catch (e) { /* 存不下（比如空间满了）就跳过，不影响正常使用 */ }
 }
 /* ---------- v1.6: 版本升级自动清理旧缓存并提示刷新 ---------- */
-var APP_VERSION = "1.7";
+var APP_VERSION = "2.6";
 (function checkAppVersion() {
   try {
     var saved = lsGet("cb_version");
@@ -1986,7 +2461,7 @@ var APP_VERSION = "1.7";
       }
       keys.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
       lsSet("cb_version", APP_VERSION);
-      toast("论坛已更新到 v1.7，正在刷新页面…");
+      toast("论坛已更新到 v2.6，正在刷新页面…");
       setTimeout(function () { location.reload(); }, 1200);
     } else if (!saved) {
       lsSet("cb_version", APP_VERSION);
@@ -2074,8 +2549,7 @@ var PROXY_URL = "https://sensational-salamander-d8c229.netlify.app";
 function proxyOn() { return PROXY_URL && PROXY_URL.indexOf("__") !== 0; }
 function apiHosts() {
   if (!proxyOn()) return [SUPABASE_URL];
-  var saved = ssGet("cb_good_host");
-  if (saved === PROXY_URL) return [PROXY_URL, SUPABASE_URL];
+  /* Nai Long 2026-12-12 定：先直连，失败了再中转（不再按上次成功的线路优先） */
   return [SUPABASE_URL, PROXY_URL];
 }
 function apiFetch(path, opts) {
@@ -2105,7 +2579,7 @@ function apiFetch(path, opts) {
   return attempt(0);
 }
 /* 图片地址：优先走中转，打不开再回直连 */
-/* TEMP-DIRECT-20261127: 中继 503 挂了，图片临时改直连优先（中转地址改回直连地址显示），imgTag 的 onerror 仍会回落到原中转地址；中继恢复后改回 */
+/* Nai Long 2026-12-12 定：图片也先直连（中转地址改回直连地址显示），imgTag 的 onerror 仍会回落到原中转地址 */
 function imgUrl(u) {
   if (!u) return "";
   if (proxyOn() && u.indexOf(PROXY_URL) === 0) return SUPABASE_URL + u.slice(PROXY_URL.length);
@@ -2133,6 +2607,15 @@ function imgFallback(el) {
   el.onerror = null;
   el.style.opacity = "0";
   el.style.background = "#F3F4F6";
+}
+/* 视频加载失败兜底：在中转与直连之间自动切换一次 */
+function videoFallback(el) {
+  if (!el.dataset.fb) {
+    el.dataset.fb = "1";
+    var alt = altImgUrl(el.currentSrc || el.src);
+    if (alt && alt !== el.src) { el.src = alt; try { el.load(); } catch (e) {} return; }
+  }
+  el.onerror = null;
 }
 /* 灯箱：点图片放大；同一帖子的所有图片（帖子图+评论图）可以左右滑动/点箭头切换，下滑关闭，加载失败显示提示 */
 var lbImages = [];
@@ -2162,22 +2645,27 @@ function lbShow(i) {
   if (next) next.style.display = (multi && lbIndex < lbImages.length - 1) ? "" : "none";
 }
 function lbNav(dir) { lbShow(lbIndex + dir); }
+var _lbCloseTimer = null;
 function openLightbox(u, imgs) {
   var lb = document.getElementById("lightbox");
   if (!lb) return;
+  if (_lbCloseTimer) { clearTimeout(_lbCloseTimer); _lbCloseTimer = null; }
   bindLightbox();
   lbImages = (imgs && imgs.length) ? imgs.slice() : [u];
   lbIndex = 0;
   for (var i = 0; i < lbImages.length; i++) { if (lbImages[i] === u) { lbIndex = i; break; } }
   lbShow(lbIndex);
   lb.style.display = "flex";
+  requestAnimationFrame(function () { lb.classList.add("lb-open"); });
   document.body.style.overflow = "hidden";
 }
 function closeLightbox() {
   var lb = document.getElementById("lightbox");
   if (!lb) return;
-  lb.style.display = "none";
+  lb.classList.remove("lb-open");
   document.body.style.overflow = "";
+  if (_lbCloseTimer) clearTimeout(_lbCloseTimer);
+  _lbCloseTimer = setTimeout(function () { if (!lb.classList.contains("lb-open")) lb.style.display = "none"; _lbCloseTimer = null; }, 260);
 }
 /* 灯箱手势：点任意处关闭（箭头除外），左右滑动切换图片，下滑关闭；滑动后紧跟的点击不触发关闭 */
 function bindLightbox() {
@@ -2260,9 +2748,12 @@ var _toastTimer = null;
 function toast(msg) {
   var t = document.getElementById("toast");
   if (!t) return;
-  t.textContent = msg; t.style.display = "block";
+  t.textContent = msg;
+  t.classList.remove("show");
+  void t.offsetWidth;
+  t.classList.add("show");
   if (_toastTimer) clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(function () { t.style.display = "none"; _toastTimer = null; }, 2400);
+  _toastTimer = setTimeout(function () { t.classList.remove("show"); _toastTimer = null; }, 2600);
 }
 function esc(s) {
   return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -2392,12 +2883,19 @@ function showView(v) {
   /* 底部导航高亮：首页 / 我的帖子 / 我的 */
   var _navMap = { home: "navHome", mine: "navMine", profile: "navProfile" };
   ["navHome", "navMine", "navProfile"].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.toggle("active", _navMap[v] === id); });
+  var _prevV = window._lastViewName || "home";
+  window._lastViewName = v;
+  var _depth = { home: 0, mine: 0, profile: 0, section: 1, post: 2, compose: 2, admin: 1 };
+  var _dirCls = "view-enter";
+  if ((_depth[v] || 0) > (_depth[_prevV] || 0)) _dirCls = "view-push";
+  else if ((_depth[v] || 0) < (_depth[_prevV] || 0)) _dirCls = "view-pop";
   var activeEl = document.getElementById({ home: "viewHome", section: "viewSection", admin: "viewAdmin", mine: "viewMine", profile: "viewProfile", post: "viewPost", compose: "viewCompose" }[v]);
   if (activeEl) {
-    activeEl.classList.remove("view-enter");
+    activeEl.classList.remove("view-enter", "view-push", "view-pop");
     void activeEl.offsetWidth;
-    activeEl.classList.add("view-enter");
+    activeEl.classList.add(_dirCls);
   }
+  if (window.v26SyncSliders) requestAnimationFrame(window.v26SyncSliders);
   if (!pendingScrollPostId) window.scrollTo(0, 0);
 }
 /* ---------- 个人主页 ---------- */
@@ -3188,6 +3686,14 @@ document.getElementById("pickList").onclick = function (e) {
 document.getElementById("sheetAdmin").onclick = function () { closeMoreSheet(); openAdminLogin(); };
 document.getElementById("sheetFeedback").onclick = function () { closeMoreSheet(); openFeedbackDlg(); };
 document.getElementById("sheetRules").onclick = function () { closeMoreSheet(); openDisclaimerDlg(); };
+document.getElementById("sheetLost").onclick = function () {
+  closeMoreSheet();
+  var lostUrl = "https://sensational-salamander-d8c229.netlify.app/";
+  function done() { toast("防走失链接已复制，收藏好：论坛换地址时打开它，就能找到新地址"); }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(lostUrl).then(done, function () { toast("防走失链接：" + lostUrl); });
+  } else { toast("防走失链接：" + lostUrl); }
+};
 document.getElementById("refreshBtn").onclick = function () { if (currentSection) loadFeed(currentSection); };
 /* 排序：最新 / 最热 */
 document.getElementById("sortNew").onclick = function () { setFeedSort("new"); };
@@ -3712,14 +4218,14 @@ function postMediaHtml(p) {
     html += imgTag(urls[0]);
   }
   if (p.video_url) {
-    html += '<video class="post-video" src="' + esc(imgUrl(p.video_url)) + '" controls preload="metadata" playsinline></video>';
+    html += '<video class="post-video" src="' + esc(imgUrl(p.video_url)) + '" controls preload="metadata" playsinline onerror="videoFallback(this)"></video>';
   }
   return html;
 }
 function postBadgesHtml(p, s) {
   var h = "";
   if (p.is_featured) h += '<span class="post-badge badge-featured">精选</span>';
-  if (p.resolved) h += '<span class="post-badge badge-resolved">' + (p.section === "lostfound" ? "已找到" : "已解决") + '</span>';
+  if (p.resolved) h += '<span class="post-badge badge-resolved">' + (p.section === "lostfound" ? "已找到" : (p.section === "proposal" ? "已采纳" : "已解决")) + '</span>';
   return h;
 }
 function findPost(pid) {
@@ -3741,7 +4247,7 @@ function refreshPostChrome(pid) {
     if (rb) {
       var res = !!p.resolved;
       rb.setAttribute("data-resolved", res ? "1" : "0");
-      rb.textContent = res ? (s.slug === "lostfound" ? "取消已找到" : "取消已解决") : (s.slug === "lostfound" ? "标为已找到" : "标为已解决");
+      rb.textContent = res ? (s.slug === "lostfound" ? "取消已找到" : (s.slug === "proposal" ? "取消已采纳" : "取消已解决")) : (s.slug === "lostfound" ? "标为已找到" : (s.slug === "proposal" ? "标为已采纳" : "标为已解决"));
     }
     var fb = el.querySelector('.feature-btn[data-id="' + pid + '"]');
     if (fb) fb.textContent = p.is_featured ? "取消精选" : "设为精选";
@@ -3784,8 +4290,9 @@ function postHtml(p, s, i, full) {
   var edit = isMyPost(p) ? '<button class="edit" data-id="' + p.id + '" type="button">编辑</button>' : "";
   var share = full ? '<button class="share" data-id="' + p.id + '" type="button">分享</button>' : ""; /* 详情页才有：一键复制分享 */
   var resolveBtn = "";
-  if (p.device_id === deviceId && (p.section === "lostfound" || p.section === "study")) {
-    resolveBtn = '<button class="resolve-btn" data-id="' + p.id + '" data-section="' + p.section + '" data-resolved="' + (p.resolved ? "1" : "0") + '" type="button">' + (p.resolved ? (p.section === "lostfound" ? "取消已找到" : "取消已解决") : (p.section === "lostfound" ? "标为已找到" : "标为已解决")) + '</button>';
+  if (p.device_id === deviceId && (p.section === "lostfound" || p.section === "study" || p.section === "proposal")) {
+    var _rYes = p.section === "lostfound" ? "已找到" : (p.section === "proposal" ? "已采纳" : "已解决");
+    resolveBtn = '<button class="resolve-btn" data-id="' + p.id + '" data-section="' + p.section + '" data-resolved="' + (p.resolved ? "1" : "0") + '" type="button">' + (p.resolved ? ("取消" + _rYes) : ("标为" + _rYes)) + '</button>';
   }
   var featureBtn = "";
   if (adminToken) {
@@ -4240,7 +4747,8 @@ async function doResolve(btn) {
     var p = findPost(id);
     if (p) p.resolved = target;
     refreshPostChrome(id);
-    toast(target ? (section === "lostfound" ? "已标为已找到" : "已标为已解决") : "已取消标记");
+    var _tLbl = section === "lostfound" ? "已找到" : (section === "proposal" ? "已采纳" : "已解决");
+    toast(target ? ("已标为" + _tLbl) : "已取消标记");
   } catch (e) { toast("操作失败，请重试"); btn.disabled = false; }
 }
 async function doFeature(btn) {
@@ -4455,7 +4963,11 @@ async function doCmtLike(btn) {
   var cid = btn.getAttribute("data-cid");
   btn.disabled = true;
   try {
-    await apiPost("/rest/v1/comment_likes", { comment_id: cid, device_id: deviceId });
+    try {
+      await apiPost("/rest/v1/rpc/like_comment", { p_comment_id: cid, p_device_id: deviceId });
+    } catch (_rpcErr) {
+      await apiPost("/rest/v1/comment_likes", { comment_id: cid, device_id: deviceId });
+    }
     cmtLikedByMe[cid] = true;
     cmtLikeCount[cid] = (cmtLikeCount[cid] || 0) + 1;
     btn.classList.add("liked");
@@ -4754,6 +5266,165 @@ checkAnnounce(); /* v1.5: 公告小模块，默认单行折叠+红点 */
 recordVisit(); /* v1.3: 打开就记一次访问（不阻塞页面） */
 loadMyProfile(); /* 个人主页：预加载自己的头像昵称，实名发帖时自动填 */
 if (detectAdmin()) { showView("admin"); loadAdmin(); } else { routeFromHash(); }
+
+/* ---------- v2.0: 滚动视口渐入（IntersectionObserver，仅对首屏以下的帖子启用，保证首屏秒显+下拉丝滑） ---------- */
+(function initSmoothScrollReveal() {
+  if (typeof IntersectionObserver === "undefined") return;
+  if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var io = new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      if (entry.isIntersecting) {
+        entry.target.classList.remove("reveal-wait");
+        entry.target.classList.add("reveal-in");
+        io.unobserve(entry.target);
+      }
+    });
+  }, { rootMargin: "0px 0px -24px 0px", threshold: 0.04 });
+
+  function observePosts(root) {
+    if (!root) return;
+    var vh = window.innerHeight || 800;
+    var cards = root.querySelectorAll(".post:not([data-rv])");
+    cards.forEach(function (el) {
+      el.setAttribute("data-rv", "1");
+      var rect = el.getBoundingClientRect();
+      if (rect.top > vh + 40) {
+        el.classList.add("reveal-wait");
+        io.observe(el);
+      }
+    });
+  }
+
+  ["feed", "mineFeed", "searchResult"].forEach(function (id) {
+    var box = document.getElementById(id);
+    if (!box || typeof MutationObserver === "undefined") return;
+    new MutationObserver(function () {
+      requestAnimationFrame(function () { observePosts(box); });
+    }).observe(box, { childList: true });
+  });
+})();
+
+
+/* ==========================================================================
+   v2.6 原生跟手动效：滑动指示胶囊 + 抽屉手势下拉关闭 + 主题无闪烁过渡
+   ========================================================================== */
+(function initV26NativeMotion() {
+  /* ---- 1. 分段控件 & 底部 Dock 滑动指示胶囊 ---- */
+  function syncGroupThumb(group) {
+    if (!group || group.offsetParent === null) return;
+    var active = group.querySelector(".sort-btn.active");
+    var thumb = group.querySelector(":scope > .v26-seg-thumb");
+    if (!thumb) {
+      thumb = document.createElement("span");
+      thumb.className = "v26-seg-thumb";
+      thumb.setAttribute("aria-hidden", "true");
+      group.insertBefore(thumb, group.firstChild);
+      group.classList.add("has-v26-thumb");
+    }
+    if (!active) { thumb.style.opacity = "0"; return; }
+    thumb.style.width = active.offsetWidth + "px";
+    thumb.style.height = active.offsetHeight + "px";
+    thumb.style.transform = "translate3d(" + active.offsetLeft + "px, " + active.offsetTop + "px, 0)";
+    thumb.style.opacity = "1";
+  }
+
+  function syncDockThumb() {
+    var nav = document.querySelector(".bottom-nav");
+    if (!nav || nav.offsetParent === null) return;
+    var active = nav.querySelector(".bottom-nav-item.active");
+    var thumb = nav.querySelector(":scope > .v26-dock-thumb");
+    if (!thumb) {
+      thumb = document.createElement("span");
+      thumb.className = "v26-dock-thumb";
+      thumb.setAttribute("aria-hidden", "true");
+      nav.insertBefore(thumb, nav.firstChild);
+      nav.classList.add("has-dock-thumb");
+    }
+    if (!active) { thumb.style.opacity = "0"; return; }
+    thumb.style.width = active.offsetWidth + "px";
+    thumb.style.transform = "translate3d(" + active.offsetLeft + "px, 0, 0)";
+    thumb.style.opacity = "1";
+  }
+
+  window.v26SyncSliders = function () {
+    document.querySelectorAll(".sort-group, .view-group, .mix-filter").forEach(syncGroupThumb);
+    syncDockThumb();
+  };
+
+  document.addEventListener("click", function (e) {
+    if (e.target && e.target.closest && e.target.closest(".sort-btn, .bottom-nav-item")) {
+      requestAnimationFrame(window.v26SyncSliders);
+    }
+  });
+  window.addEventListener("resize", function () { requestAnimationFrame(window.v26SyncSliders); }, { passive: true });
+  setTimeout(window.v26SyncSliders, 60);
+
+  /* ---- 2. 底部抽屉真实手势下拉关闭（带阻尼回弹） ---- */
+  document.querySelectorAll(".sheet-panel").forEach(function (panel) {
+    var startY = 0, curY = 0, startTime = 0, dragging = false;
+    panel.addEventListener("touchstart", function (e) {
+      if (e.touches.length !== 1) return;
+      if (panel.scrollTop > 2) return;
+      startY = e.touches[0].clientY;
+      curY = 0;
+      startTime = Date.now();
+      dragging = true;
+    }, { passive: true });
+
+    panel.addEventListener("touchmove", function (e) {
+      if (!dragging) return;
+      var dy = e.touches[0].clientY - startY;
+      if (dy < 0) {
+        /* 向上轻拉时的 iOS 橡皮筋阻尼 */
+        curY = dy * 0.14;
+      } else {
+        curY = dy;
+      }
+      if (Math.abs(curY) > 4) {
+        panel.classList.add("dragging");
+        panel.style.transform = "translate3d(0, " + curY.toFixed(1) + "px, 0)";
+      }
+    }, { passive: true });
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      panel.classList.remove("dragging");
+      var dt = Math.max(1, Date.now() - startTime);
+      var vel = curY / dt;
+      if (curY > 88 || vel > 0.55) {
+        panel.style.transform = "";
+        var closeBtn = panel.querySelector(".sheet-close");
+        if (closeBtn) closeBtn.click();
+        else {
+          panel.classList.remove("open");
+          var ov = panel.previousElementSibling;
+          if (ov && ov.classList.contains("sheet-overlay")) ov.click();
+        }
+      } else {
+        panel.style.transform = "";
+      }
+    }
+    panel.addEventListener("touchend", endDrag, { passive: true });
+    panel.addEventListener("touchcancel", endDrag, { passive: true });
+  });
+
+  /* ---- 3. 主题切换平滑全局淡变（支持 View Transitions API 时自动启用） ---- */
+  var themeBtn = document.getElementById("themeToggle");
+  if (themeBtn && typeof document.startViewTransition === "function") {
+    var origClick = themeBtn.onclick;
+    if (origClick) {
+      themeBtn.onclick = function (e) {
+        try {
+          document.startViewTransition(function () { origClick.call(themeBtn, e); });
+        } catch (_err) {
+          origClick.call(themeBtn, e);
+        }
+      };
+    }
+  }
+})();
+
 </script>
 <!-- 灯箱：点图片放大 -->
 <div class="lightbox" id="lightbox"><button class="lb-close" type="button" aria-label="关闭">×</button><button class="lb-nav lb-prev" id="lbPrev" type="button" aria-label="上一张">‹</button><button class="lb-nav lb-next" id="lbNext" type="button" aria-label="下一张">›</button><img id="lightboxImg" src="" alt="大图"><div class="lb-error" id="lbError" style="display:none">图片加载失败</div></div>
