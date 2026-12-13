@@ -4796,7 +4796,7 @@ document.getElementById("submitBtn").onclick = async function () {
       var imagePath = Date.now() + "_" + Math.random().toString(36).slice(2) + "_" + im.name.replace(/[^\w.\-]+/g, "_");
       var up = await apiFetch("/storage/v1/object/confession-images/" + imagePath, {
         method: "POST",
-        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": im.type || "application/octet-stream" },
+        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": im.type || "application/octet-stream", "cache-control": "public, max-age=2592000" },
         body: im.file
       });
       if (!up.ok) throw new Error("照片上传失败，请重试");
@@ -4808,7 +4808,7 @@ document.getElementById("submitBtn").onclick = async function () {
       videoPath = Date.now() + "_" + Math.random().toString(36).slice(2) + "_" + selVideo.name.replace(/[^\w.\-]+/g, "_");
       var upv = await apiFetch("/storage/v1/object/confession-images/" + videoPath, {
         method: "POST",
-        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": selVideo.type || "video/webm" },
+        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": selVideo.type || "video/webm", "cache-control": "public, max-age=2592000" },
         body: selVideo.file
       });
       if (!upv.ok) throw new Error("视频上传失败，请重试");
@@ -5155,7 +5155,7 @@ async function submitComment(pid, btn) {
       imagePath = Date.now() + "_" + Math.random().toString(36).slice(2) + "_" + upName.replace(/[^\w.\-]+/g, "_");
       var up = await apiFetch("/storage/v1/object/confession-images/" + imagePath, {
         method: "POST",
-        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": upType || "application/octet-stream" },
+        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": upType || "application/octet-stream", "cache-control": "public, max-age=2592000" },
         body: upFile
       });
       if (!up.ok) throw new Error("照片上传失败，请重试");
