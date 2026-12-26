@@ -2539,7 +2539,7 @@ html.theme-vt::view-transition-new(root) { z-index: 9999; }
     <ol class="dlg-list">
       <li>本论坛为本校同学自发建立的校园交流平台，仅供本校同学交流使用。</li>
       <li>所有帖子内容由发帖人自行承担责任；请勿发布违法违规、色情暴力、人身攻击、造谣传谣、广告引流等内容。</li>
-      <li>管理员有权删除违规内容、处理举报；每月 1 日将清理全部帖子。</li>
+      <li>管理员有权删除违规内容、处理举报；帖子长期保留，不再定期清理。</li>
       <li>未成年人请在家长指导下使用。</li>
     </ol>
     <div class="dlg-actions">
@@ -2593,7 +2593,7 @@ html.theme-vt::view-transition-new(root) { z-index: 9999; }
     <div class="announce-head" id="announceHead">
       <h2><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m3 11 18-5v12L3 14v-3z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/></svg>论坛公告</h2>
       <span class="announce-dot" id="announceDot" style="display:none"></span>
-      <span class="announce-summary" id="announceSummary">每月 1 日自动清库 · 严禁泄露他人隐私</span>
+      <span class="announce-summary" id="announceSummary">帖子长期保留 · 严禁泄露他人隐私</span>
       <span class="announce-toggle" id="announceToggle"><span id="announceToggleTxt">展开全部 6 条</span><i class="announce-chev" aria-hidden="true">▾</i></span>
     </div>
     <div class="announce-collapse">
@@ -2602,7 +2602,7 @@ html.theme-vt::view-transition-new(root) { z-index: 9999; }
     <div class="announce-item"><b>公告二 · 发言规范</b><br>请勿发布以下内容：造谣传谣、辱骂攻击他人、色情低俗内容、违法信息、广告引流。违规帖子将被删除，情节严重的将限制发帖。</div>
     <div class="announce-item"><b>公告三 · 保护隐私</b><br>请勿在帖子中发布他人的真实姓名、班级、照片、电话等个人信息。发帖时请注意保护自己和他人的隐私。</div>
     <div class="announce-item"><b>公告四 · 举报与反馈</b><br>如果看到违规内容，请点击帖子旁边的举报按钮，我们会及时处理。也可以通过底栏「更多 → 反馈通道」匿名提建议。</div>
-    <div class="announce-item"><b>公告五 · 每月清库</b><br>每月 1 号会清理上个月的全部帖子、点赞和举报记录，重要内容请及时查看。</div>
+    <div class="announce-item"><b>公告五 · 帖子长期保留</b><br>论坛不再定期清库，帖子、点赞和评论会长期保留。想留存自己的帖子，可以用导出功能下载保存。</div>
     <div class="announce-item"><b>公告六 · 关于本论坛</b><br>本站由学生自发制作、维护，与学校官方无关，不代表学校立场，学校未参与本站的建设与运营。</div>
     <button class="announce-ok" id="announceOk" type="button">我已阅读</button>
     </div>
@@ -3763,10 +3763,11 @@ function updateGaokaoCount() {
   var days = Math.ceil((target.getTime() - today.getTime()) / 86400000);
   el.textContent = days > 0 ? ("2027 高考 " + days + " 天") : (days === 0 ? "今日高考，加油" : "");
 }
-/* 每月清库倒计时：每月 28 日到月底，在首页顶部提示距离 1 号清库还有几天 */
+/* 清库倒计时已取消（2026-12-26 起帖子长期保留，不再清库） */
 function updateCleanupBar() {
   var bar = document.getElementById("cleanupBar");
-  if (!bar) return;
+  if (bar) bar.style.display = "none";
+  return;
   var now = new Date();
   if (now.getDate() < 28) { bar.style.display = "none"; return; }
   var next = new Date(now.getFullYear(), now.getMonth() + 1, 1);
